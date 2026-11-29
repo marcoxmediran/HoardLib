@@ -93,6 +93,23 @@ class AlbumDetailScreen extends ConsumerWidget {
     final isExtracting =
         downloadItem != null &&
         downloadItem.status == DownloadStatus.extracting;
+    final isFailed =
+        downloadItem != null && downloadItem.status == DownloadStatus.failed;
+
+    ref.listen<Map<int, DownloadItem>>(activeDownloadsProvider, (prev, next) {
+      final prevStatus = prev?[albumId]?.status;
+      final nextItem = next[albumId];
+      if (nextItem != null &&
+          nextItem.status == DownloadStatus.failed &&
+          prevStatus != DownloadStatus.failed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(nextItem.errorMessage ?? 'Download failed.'),
+            backgroundColor: theme.colorScheme.error,
+          ),
+        );
+      }
+    });
 
     return Scaffold(
       body: CustomScrollView(
@@ -269,7 +286,8 @@ class AlbumDetailScreen extends ConsumerWidget {
                                 width: 16,
                                 height: 16,
                                 child: CircularProgressIndicator(
-                                  value: isDownloading
+                                  value: (isDownloading &&
+                                          !downloadItem.isIndeterminate)
                                       ? downloadItem.progress
                                       : null,
                                   strokeWidth: 2,
@@ -278,12 +296,29 @@ class AlbumDetailScreen extends ConsumerWidget {
                               const SizedBox(width: 8),
                               Text(
                                 isDownloading
-                                    ? '${(downloadItem.progress * 100).toInt()}%'
+                                    ? (downloadItem.isIndeterminate
+                                          ? 'Downloading...'
+                                          : '${(downloadItem.progress * 100).toInt()}%')
                                     : 'Extracting...',
                                 style: const TextStyle(fontSize: 12),
                               ),
                             ],
                           ),
+                        ),
+                      ] else if (isFailed) ...[
+                        IconButton.filledTonal(
+                          icon: Icon(
+                            Icons.error_outline_rounded,
+                            color: theme.colorScheme.error,
+                          ),
+                          tooltip:
+                              downloadItem.errorMessage ??
+                              'Download failed (Tap to retry)',
+                          onPressed: () {
+                            ref
+                                .read(downloadedAlbumsProvider.notifier)
+                                .startDownload(album);
+                          },
                         ),
                       ] else if (isDownloaded) ...[
                         IconButton.filledTonal(

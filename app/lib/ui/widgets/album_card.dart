@@ -232,7 +232,9 @@ class AlbumCard extends ConsumerWidget {
                     left: 0,
                     right: 0,
                     child: LinearProgressIndicator(
-                      value: currentDownload.progress,
+                      value: currentDownload.isIndeterminate
+                          ? null
+                          : currentDownload.progress,
                       backgroundColor: Colors.black45,
                     ),
                   ),

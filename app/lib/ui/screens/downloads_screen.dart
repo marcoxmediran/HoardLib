@@ -20,7 +20,8 @@ class DownloadsScreen extends ConsumerWidget {
         .where(
           (d) =>
               d.status == DownloadStatus.downloading ||
-              d.status == DownloadStatus.extracting,
+              d.status == DownloadStatus.extracting ||
+              d.status == DownloadStatus.failed,
         )
         .toList();
 
@@ -108,6 +109,7 @@ class DownloadsScreen extends ConsumerWidget {
               delegate: SliverChildBuilderDelegate((context, index) {
                 final item = activeList[index];
                 final isExtracting = item.status == DownloadStatus.extracting;
+                final isFailed = item.status == DownloadStatus.failed;
                 return Card(
                   margin: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -128,23 +130,73 @@ class DownloadsScreen extends ConsumerWidget {
                                 ),
                               ),
                             ),
-                            Text(
-                              isExtracting
-                                  ? 'Extracting zip...'
-                                  : '${(item.progress * 100).toInt()}%',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.w600,
+                            if (isFailed) ...[
+                              Text(
+                                'Failed',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: theme.colorScheme.error,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
+                            ] else ...[
+                              Text(
+                                isExtracting
+                                    ? 'Extracting zip...'
+                                    : item.isIndeterminate
+                                    ? 'Downloading...'
+                                    : '${(item.progress * 100).toInt()}%',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(
-                          value: isExtracting ? null : item.progress,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
+                        if (isFailed) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            item.errorMessage ?? 'Download failed.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              TextButton(
+                                onPressed: () {
+                                  ref
+                                      .read(activeDownloadsProvider.notifier)
+                                      .removeDownload(item.album.id);
+                                },
+                                child: const Text('Dismiss'),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton.tonalIcon(
+                                onPressed: () {
+                                  ref
+                                      .read(downloadedAlbumsProvider.notifier)
+                                      .startDownload(item.album);
+                                },
+                                icon: const Icon(Icons.refresh_rounded, size: 16),
+                                label: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 8),
+                          LinearProgressIndicator(
+                            value: (isExtracting || item.isIndeterminate)
+                                ? null
+                                : item.progress,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ],
                       ],
                     ),
                   ),
