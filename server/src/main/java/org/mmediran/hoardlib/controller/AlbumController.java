@@ -7,6 +7,7 @@ import org.mmediran.hoardlib.service.LibraryService;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
@@ -59,7 +60,7 @@ public class AlbumController {
     public ResponseEntity<Resource> getAlbumCover(@PathVariable Long id) {
         return libraryService.getAlbumCoverResource(id)
                 .map(resource -> ResponseEntity.ok()
-                        .contentType(MediaType.IMAGE_JPEG)
+                        .contentType(MediaTypeFactory.getMediaType(resource).orElse(MediaType.IMAGE_JPEG))
                         .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).cachePublic())
                         .body(resource))
                 .orElse(ResponseEntity.notFound().build());

@@ -35,7 +35,11 @@ public class LibraryScannerService {
             Pattern.CASE_INSENSITIVE
     );
 
-    private static final String COVER_FILENAME = "cover.jpg";
+    // Matches cover.<ext> for common image formats (case-insensitive)
+    private static final Pattern COVER_FILE_PATTERN = Pattern.compile(
+            "^cover\\.(jpg|jpeg|png|webp|gif|bmp)$",
+            Pattern.CASE_INSENSITIVE
+    );
 
     private final String libraryPath;
     private final ArtistRepository artistRepository;
@@ -119,9 +123,8 @@ public class LibraryScannerService {
                             albumYear = null;
                         }
 
-                        // Check for cover.jpg
-                        Path coverFile = albumDir.resolve(COVER_FILENAME);
-                        String coverPath = Files.isRegularFile(coverFile) ? coverFile.toAbsolutePath().toString() : null;
+                        // Check for cover image
+                        String coverPath = findCoverPath(albumDir);
 
                         // Upsert Album preserving listened state
                         Album album = albumRepository.findByTitleAndArtistName(albumTitle, artistName)
@@ -205,6 +208,18 @@ public class LibraryScannerService {
                 duration, scannedArtists, scannedAlbums, scannedTracks);
 
         return new ScanSummaryDto(scannedArtists, scannedAlbums, scannedTracks, duration, "SUCCESS");
+    }
+
+    private String findCoverPath(Path albumDir) throws IOException {
+        try (Stream<Path> files = Files.list(albumDir)) {
+            return files
+                    .filter(Files::isRegularFile)
+                    .filter(p -> COVER_FILE_PATTERN.matcher(p.getFileName().toString()).matches())
+                    .sorted()
+                    .map(p -> p.toAbsolutePath().toString())
+                    .findFirst()
+                    .orElse(null);
+        }
     }
 
     private void cleanupOrphanedEntities(Set<Long> visitedArtistIds, Set<Long> visitedAlbumIds, Set<Long> visitedTrackIds) {

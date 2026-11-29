@@ -182,6 +182,19 @@ class HoardLibApiControllerTest {
     }
 
     @Test
+    void testGetPngAlbumCover() throws Exception {
+        Path pngCover = tempDir.resolve("cover.png");
+        Files.writeString(pngCover, "PNG_MOCK_IMAGE_DATA");
+        album1.setCoverPath(pngCover.toAbsolutePath().toString());
+        albumRepository.save(album1);
+
+        mockMvc.perform(get("/api/albums/" + album1.getId() + "/cover"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.IMAGE_PNG_VALUE))
+                .andExpect(content().string("PNG_MOCK_IMAGE_DATA"));
+    }
+
+    @Test
     void testTrackAudioStreamingFullAndRange() throws Exception {
         // Full stream
         mockMvc.perform(get("/api/tracks/" + track1.getId() + "/stream"))

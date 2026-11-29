@@ -201,4 +201,27 @@ class LibraryScannerServiceTest {
         assertThat(savedTrack3.getTitle()).isEqualTo("밤양갱");
         assertThat(Files.isRegularFile(Path.of(savedTrack3.getFilePath()))).isTrue();
     }
+
+    @Test
+    void testScanCoverImageFormats() throws IOException {
+        Path artistDir = Files.createDirectories(tempMusicDir.resolve("Casiopea"));
+        Path pngAlbumDir = Files.createDirectories(artistDir.resolve("Photographs (1998)"));
+        Files.writeString(pngAlbumDir.resolve("01. Looking Up.mp3"), "audio1");
+        Path pngCover = pngAlbumDir.resolve("cover.png");
+        Files.writeString(pngCover, "fake png cover");
+
+        Path webpAlbumDir = Files.createDirectories(artistDir.resolve("Mint Jams (1982)"));
+        Files.writeString(webpAlbumDir.resolve("01. Take Me.mp3"), "audio2");
+        Path webpCover = webpAlbumDir.resolve("Cover.WEBP");
+        Files.writeString(webpCover, "fake webp cover");
+
+        ScanSummaryDto scan = scannerService.scanLibrary();
+        assertThat(scan.albumsScanned()).isEqualTo(2);
+
+        Album pngAlbum = albumRepository.findByTitleAndArtistName("Photographs", "Casiopea").orElseThrow();
+        assertThat(pngAlbum.getCoverPath()).isEqualTo(pngCover.toAbsolutePath().toString());
+
+        Album webpAlbum = albumRepository.findByTitleAndArtistName("Mint Jams", "Casiopea").orElseThrow();
+        assertThat(webpAlbum.getCoverPath()).isEqualTo(webpCover.toAbsolutePath().toString());
+    }
 }
