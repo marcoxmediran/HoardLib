@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/models/album.dart';
 import 'package:hoardlib/models/download_item.dart';
 import 'package:hoardlib/providers/audio_provider.dart';
@@ -113,6 +114,47 @@ class AlbumCard extends ConsumerWidget {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (currentDownload != null &&
+                  (currentDownload.status == DownloadStatus.downloading ||
+                      currentDownload.status == DownloadStatus.extracting))
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          value:
+                              (currentDownload.status ==
+                                      DownloadStatus.downloading &&
+                                  !currentDownload.isIndeterminate)
+                              ? currentDownload.progress
+                              : null,
+                          strokeWidth: 2,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        currentDownload.status == DownloadStatus.extracting
+                            ? 'Zip...'
+                            : currentDownload.isIndeterminate
+                            ? (currentDownload.receivedBytes > 0
+                                  ? Formatters.formatBytes(
+                                      currentDownload.receivedBytes,
+                                    )
+                                  : '...')
+                            : '${currentDownload.progressPercent}%',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               IconButton(
                 icon: Icon(
                   album.listened
@@ -226,18 +268,53 @@ class AlbumCard extends ConsumerWidget {
                   ),
                 ),
                 if (currentDownload != null &&
-                    currentDownload.status == DownloadStatus.downloading)
+                    (currentDownload.status == DownloadStatus.downloading ||
+                        currentDownload.status == DownloadStatus.extracting)) ...[
+                  Positioned(
+                    bottom: 8,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        currentDownload.status == DownloadStatus.extracting
+                            ? 'Extracting...'
+                            : currentDownload.isIndeterminate
+                            ? (currentDownload.receivedBytes > 0
+                                  ? Formatters.formatBytes(
+                                      currentDownload.receivedBytes,
+                                    )
+                                  : 'Downloading...')
+                            : '${currentDownload.progressPercent}%',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
                   Positioned(
                     bottom: 0,
                     left: 0,
                     right: 0,
                     child: LinearProgressIndicator(
-                      value: currentDownload.isIndeterminate
+                      value:
+                          (currentDownload.status ==
+                                  DownloadStatus.extracting ||
+                              currentDownload.isIndeterminate)
                           ? null
                           : currentDownload.progress,
                       backgroundColor: Colors.black45,
                     ),
                   ),
+                ],
               ],
             ),
             Padding(

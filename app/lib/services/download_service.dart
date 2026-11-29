@@ -91,10 +91,16 @@ class DownloadService {
             currentItem = currentItem.copyWith(
               progress: progress.clamp(0.0, 0.95),
               isIndeterminate: false,
+              receivedBytes: received,
+              totalBytes: total,
             );
             onProgress(currentItem);
-          } else if (!currentItem.isIndeterminate) {
-            currentItem = currentItem.copyWith(isIndeterminate: true);
+          } else {
+            currentItem = currentItem.copyWith(
+              isIndeterminate: true,
+              receivedBytes: received,
+              totalBytes: 0,
+            );
             onProgress(currentItem);
           }
         },

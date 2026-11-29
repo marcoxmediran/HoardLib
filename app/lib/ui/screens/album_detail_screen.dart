@@ -297,8 +297,12 @@ class AlbumDetailScreen extends ConsumerWidget {
                               Text(
                                 isDownloading
                                     ? (downloadItem.isIndeterminate
-                                          ? 'Downloading...'
-                                          : '${(downloadItem.progress * 100).toInt()}%')
+                                          ? (downloadItem.receivedBytes > 0
+                                                ? Formatters.formatBytes(
+                                                    downloadItem.receivedBytes,
+                                                  )
+                                                : 'Downloading...')
+                                          : '${downloadItem.progressPercent}%')
                                     : 'Extracting...',
                                 style: const TextStyle(fontSize: 12),
                               ),

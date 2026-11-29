@@ -144,8 +144,14 @@ class DownloadsScreen extends ConsumerWidget {
                                 isExtracting
                                     ? 'Extracting zip...'
                                     : item.isIndeterminate
-                                    ? 'Downloading...'
-                                    : '${(item.progress * 100).toInt()}%',
+                                    ? (item.receivedBytes > 0
+                                          ? Formatters.formatBytes(
+                                              item.receivedBytes,
+                                            )
+                                          : 'Downloading...')
+                                    : item.totalBytes > 0
+                                    ? '${item.progressPercent}% • ${Formatters.formatBytes(item.receivedBytes)} / ${Formatters.formatBytes(item.totalBytes)}'
+                                    : '${item.progressPercent}%',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: theme.colorScheme.primary,
