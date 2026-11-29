@@ -80,7 +80,6 @@ class DownloadService {
 
     try {
       final downloadUrl = apiClient.resolveUrl(album.downloadUrl);
-      debugPrint('[DownloadService] Starting download: $downloadUrl');
 
       await _downloadDio.download(
         downloadUrl,
@@ -189,8 +188,7 @@ class DownloadService {
         completedAt: DateTime.now(),
       );
       onProgress(currentItem);
-    } catch (e, stackTrace) {
-      debugPrint('[DownloadService] Download/extract failed: $e\n$stackTrace');
+    } catch (e) {
       if (await tempZipFile.exists()) {
         await tempZipFile.delete();
       }
