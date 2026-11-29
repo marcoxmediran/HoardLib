@@ -1,20 +1,140 @@
+import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/core/network/api_client.dart';
 import 'package:hoardlib/core/utils/formatters.dart';
+import 'package:hoardlib/models/album.dart';
 import 'package:hoardlib/models/download_item.dart';
 import 'package:hoardlib/providers/audio_provider.dart';
 import 'package:hoardlib/providers/downloads_provider.dart';
+import 'package:hoardlib/providers/settings_provider.dart';
 import 'package:hoardlib/ui/screens/album_detail_screen.dart';
 
-class DownloadsScreen extends ConsumerWidget {
+enum _DownloadSort { title, artist, year }
+
+class DownloadsScreen extends ConsumerStatefulWidget {
   const DownloadsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DownloadsScreen> createState() => _DownloadsScreenState();
+}
+
+class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  _DownloadSort _sortBy = _DownloadSort.title;
+  bool _showAlbumArt = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Album> _filterAndSort(List<Album> albums) {
+    final filtered = albums.where((a) {
+      if (_searchQuery.isEmpty) return true;
+      return a.title.toLowerCase().contains(_searchQuery) ||
+          a.artistName.toLowerCase().contains(_searchQuery);
+    }).toList();
+
+    filtered.sort((a, b) {
+      switch (_sortBy) {
+        case _DownloadSort.title:
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        case _DownloadSort.artist:
+          final artistCmp = a.artistName.toLowerCase().compareTo(
+            b.artistName.toLowerCase(),
+          );
+          if (artistCmp != 0) return artistCmp;
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        case _DownloadSort.year:
+          final yearCmp = (b.year ?? 0).compareTo(a.year ?? 0);
+          if (yearCmp != 0) return yearCmp;
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      }
+    });
+
+    return filtered;
+  }
+
+  void _confirmDelete(BuildContext context, Album album) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Offline Album?'),
+        content: Text('Remove "${album.title}" from local device storage?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              ref
+                  .read(downloadedAlbumsProvider.notifier)
+                  .deleteDownload(album.id);
+            },
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAlbumCover(Album album, ApiClient apiClient, ThemeData theme) {
+    if (album.localCoverPath != null &&
+        File(album.localCoverPath!).existsSync()) {
+      return Image.file(File(album.localCoverPath!), fit: BoxFit.cover);
+    }
+    if (album.hasCover && album.coverUrl.isNotEmpty) {
+      return CachedNetworkImage(
+        imageUrl: apiClient.resolveUrl(album.coverUrl),
+        fit: BoxFit.cover,
+        placeholder: (context, url) => Container(
+          color: theme.colorScheme.surfaceContainerHighest,
+          child: const Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        ),
+        errorWidget: (context, url, error) => Container(
+          color: theme.colorScheme.surfaceContainerHighest,
+          child: Icon(
+            Icons.album_rounded,
+            size: 48,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    return Container(
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: Icon(
+          Icons.album_rounded,
+          size: 48,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final downloadedAlbums = ref.watch(downloadedAlbumsProvider);
     final activeDownloads = ref.watch(activeDownloadsProvider);
     final storageUsageAsync = ref.watch(storageUsageProvider);
+    final apiClient = ref.watch(apiClientProvider);
+
+    final filteredAlbums = _filterAndSort(downloadedAlbums);
 
     final activeList = activeDownloads.values
         .where(
@@ -88,6 +208,93 @@ class DownloadsScreen extends ConsumerWidget {
               ),
             ),
           ),
+
+          // Search, Sort & Album Art Toggle Bar
+          if (downloadedAlbums.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (val) => setState(
+                          () => _searchQuery = val.trim().toLowerCase(),
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Search downloads...',
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                          ),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.clear_rounded,
+                                    size: 18,
+                                  ),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          filled: true,
+                          fillColor: theme.colorScheme.surfaceContainerHighest
+                              .withValues(alpha: 0.5),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    PopupMenuButton<_DownloadSort>(
+                      icon: const Icon(Icons.sort_rounded),
+                      tooltip: 'Sort downloads',
+                      initialValue: _sortBy,
+                      onSelected: (sort) => setState(() => _sortBy = sort),
+                      itemBuilder: (_) => [
+                        CheckedPopupMenuItem(
+                          value: _DownloadSort.title,
+                          checked: _sortBy == _DownloadSort.title,
+                          child: const Text('Title (A–Z)'),
+                        ),
+                        CheckedPopupMenuItem(
+                          value: _DownloadSort.artist,
+                          checked: _sortBy == _DownloadSort.artist,
+                          child: const Text('Artist (A–Z)'),
+                        ),
+                        CheckedPopupMenuItem(
+                          value: _DownloadSort.year,
+                          checked: _sortBy == _DownloadSort.year,
+                          child: const Text('Year (Newest)'),
+                        ),
+                      ],
+                    ),
+                    IconButton.filledTonal(
+                      icon: Icon(
+                        _showAlbumArt
+                            ? Icons.view_list_rounded
+                            : Icons.grid_view_rounded,
+                      ),
+                      tooltip: _showAlbumArt
+                          ? 'Compact List'
+                          : 'Show Album Art',
+                      onPressed: () =>
+                          setState(() => _showAlbumArt = !_showAlbumArt),
+                    ),
+                  ],
+                ),
+              ),
+            ),
 
           // Active Downloads Section
           if (activeList.isNotEmpty) ...[
@@ -212,7 +419,7 @@ class DownloadsScreen extends ConsumerWidget {
             const SliverToBoxAdapter(child: SizedBox(height: 12)),
           ],
 
-          // Downloaded Albums List
+          // Downloaded Albums List / Grid
           if (downloadedAlbums.isEmpty && activeList.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
@@ -249,10 +456,137 @@ class DownloadsScreen extends ConsumerWidget {
                 ),
               ),
             )
+          else if (filteredAlbums.isEmpty && downloadedAlbums.isNotEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Text(
+                    'No downloads match "$_searchQuery"',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (_showAlbumArt)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  childAspectRatio: 0.72,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final album = filteredAlbums[index];
+                  return Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => AlbumDetailScreen(
+                              albumId: album.id,
+                              initialAlbum: album,
+                            ),
+                          ),
+                        );
+                      },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _buildAlbumCover(album, apiClient, theme),
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: Material(
+                                    color: Colors.black.withValues(alpha: 0.55),
+                                    shape: const CircleBorder(),
+                                    child: IconButton(
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: Colors.white,
+                                        size: 18,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'Remove from Device',
+                                      onPressed: () =>
+                                          _confirmDelete(context, album),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 6,
+                                  right: 6,
+                                  child: Material(
+                                    color: theme.colorScheme.primaryContainer,
+                                    shape: const CircleBorder(),
+                                    child: IconButton(
+                                      icon: Icon(
+                                        Icons.play_arrow_rounded,
+                                        color:
+                                            theme.colorScheme.onPrimaryContainer,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () {
+                                        ref
+                                            .read(audioControllerProvider)
+                                            .playAlbum(album);
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  album.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${album.artistName} • ${album.tracks.length} tracks',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }, childCount: filteredAlbums.length),
+              ),
+            )
           else
             SliverList(
               delegate: SliverChildBuilderDelegate((context, index) {
-                final album = downloadedAlbums[index];
+                final album = filteredAlbums[index];
                 return Card(
                   margin: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -297,35 +631,7 @@ class DownloadsScreen extends ConsumerWidget {
                           icon: const Icon(Icons.more_vert_rounded),
                           onSelected: (val) {
                             if (val == 'delete') {
-                              showDialog(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: const Text('Delete Offline Album?'),
-                                  content: Text(
-                                    'Remove "${album.title}" from local device storage?',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: const Text('Cancel'),
-                                    ),
-                                    TextButton(
-                                      onPressed: () {
-                                        Navigator.pop(ctx);
-                                        ref
-                                            .read(
-                                              downloadedAlbumsProvider.notifier,
-                                            )
-                                            .deleteDownload(album.id);
-                                      },
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: Colors.red,
-                                      ),
-                                      child: const Text('Delete'),
-                                    ),
-                                  ],
-                                ),
-                              );
+                              _confirmDelete(context, album);
                             }
                           },
                           itemBuilder: (_) => [
@@ -362,7 +668,7 @@ class DownloadsScreen extends ConsumerWidget {
                     },
                   ),
                 );
-              }, childCount: downloadedAlbums.length),
+              }, childCount: filteredAlbums.length),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 80)),
         ],
