@@ -29,9 +29,9 @@ public class LibraryScannerService {
     // Matches "<Album Title> (<YearOrDate>)", e.g. "The Original Soundtrack (2006)" or "Ponpon_Live (20250409)"
     private static final Pattern ALBUM_DIR_WITH_YEAR_PATTERN = Pattern.compile("^(.+)\\s+\\((\\d{4,8})\\)$");
 
-    // Matches "<TrackNumber>. <Title>.<ext>", e.g. "01. Une Nuit a Paris.mp3"
+    // Matches "<TrackNumber>[.] <Title>.<ext>", e.g. "01. Une Nuit a Paris.mp3" or "01 Une Nuit a Paris.mp3"
     private static final Pattern TRACK_FILE_PATTERN = Pattern.compile(
-            "^(\\d+)\\.\\s*(.+)\\.(mp3|flac|m4a|aac|ogg|opus|wav)$",
+            "^(\\d+)\\.?\\s*(.+)\\.(mp3|flac|m4a|aac|ogg|opus|wav)$",
             Pattern.CASE_INSENSITIVE
     );
 
