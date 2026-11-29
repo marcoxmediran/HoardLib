@@ -29,6 +29,19 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+tasks.withType(JavaForkOptions).configureEach {
+    environment 'LANG', 'C.UTF-8'
+    environment 'LC_ALL', 'C.UTF-8'
+}
+
+tasks.named('bootBuildImage') {
+    runImage = 'paketobuildpacks/ubuntu-noble-run:latest'
+    environment = [
+        'BPE_LANG'  : 'C.UTF-8',
+        'BPE_LC_ALL': 'C.UTF-8',
+    ]
+}
+
 tasks.named('test') {
     useJUnitPlatform()
 }

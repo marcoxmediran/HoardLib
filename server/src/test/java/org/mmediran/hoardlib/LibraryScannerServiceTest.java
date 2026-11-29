@@ -157,4 +157,48 @@ class LibraryScannerServiceTest {
         assertThat(track.getExtension()).isEqualTo("opus");
         assertThat(track.getTitle()).isEqualTo("Ponpon_But Not For Me (Live)");
     }
+
+    @Test
+    void testScanUnicodeFoldersAndFiles() throws IOException {
+        Path artist1Dir = Files.createDirectories(tempMusicDir.resolve("10cc"));
+        Path album1Dir = Files.createDirectories(artist1Dir.resolve("The Original Soundtrack (2006)"));
+        Path track1 = album1Dir.resolve("01 Une Nuit à Paris.mp3");
+        Files.writeString(track1, "fake mp3 data");
+
+        Path artist2Dir = Files.createDirectories(tempMusicDir.resolve("Frédéric Chopin"));
+        Path album2Dir = Files.createDirectories(artist2Dir.resolve("宝曲 ～T-SQUARE plays THE SQUARE～ (2010)"));
+        Path track2 = album2Dir.resolve("02 宝島.m4a");
+        Files.writeString(track2, "fake m4a data");
+        Path cover2 = album2Dir.resolve("cover.jpg");
+        Files.writeString(cover2, "fake cover");
+
+        Path artist3Dir = Files.createDirectories(tempMusicDir.resolve("네이버 NOW_"));
+        Path album3Dir = Files.createDirectories(artist3Dir.resolve("Ponpon 陳芃瑄 (20250409)"));
+        Path track3 = album3Dir.resolve("01. 밤양갱.opus");
+        Files.writeString(track3, "fake opus data");
+
+        ScanSummaryDto scan = scannerService.scanLibrary();
+        assertThat(scan.artistsScanned()).isEqualTo(3);
+        assertThat(scan.albumsScanned()).isEqualTo(3);
+        assertThat(scan.tracksScanned()).isEqualTo(3);
+
+        Album album1 = albumRepository.findByTitleAndArtistName("The Original Soundtrack", "10cc").orElseThrow();
+        Track savedTrack1 = album1.getTracks().iterator().next();
+        assertThat(savedTrack1.getTitle()).isEqualTo("Une Nuit à Paris");
+        assertThat(savedTrack1.getFilePath()).doesNotContain("\uFFFD");
+        assertThat(Files.isRegularFile(Path.of(savedTrack1.getFilePath()))).isTrue();
+
+        Album album2 = albumRepository.findByTitleAndArtistName("宝曲 ～T-SQUARE plays THE SQUARE～", "Frédéric Chopin").orElseThrow();
+        assertThat(album2.getYear()).isEqualTo(2010);
+        assertThat(album2.getCoverPath()).doesNotContain("\uFFFD");
+        assertThat(Files.isRegularFile(Path.of(album2.getCoverPath()))).isTrue();
+        Track savedTrack2 = album2.getTracks().iterator().next();
+        assertThat(savedTrack2.getTitle()).isEqualTo("宝島");
+        assertThat(Files.isRegularFile(Path.of(savedTrack2.getFilePath()))).isTrue();
+
+        Album album3 = albumRepository.findByTitleAndArtistName("Ponpon 陳芃瑄", "네이버 NOW_").orElseThrow();
+        Track savedTrack3 = album3.getTracks().iterator().next();
+        assertThat(savedTrack3.getTitle()).isEqualTo("밤양갱");
+        assertThat(Files.isRegularFile(Path.of(savedTrack3.getFilePath()))).isTrue();
+    }
 }

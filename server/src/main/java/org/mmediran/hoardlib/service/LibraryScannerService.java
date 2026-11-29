@@ -59,6 +59,11 @@ public class LibraryScannerService {
         long startTime = System.currentTimeMillis();
         log.info("Starting music library scan at path: {}", libraryPath);
 
+        String jnuEncoding = System.getProperty("sun.jnu.encoding", "");
+        if (!"UTF-8".equalsIgnoreCase(jnuEncoding)) {
+            log.warn("JVM filesystem encoding (sun.jnu.encoding) is '{}', not UTF-8. Non-ASCII filenames may be corrupted with replacement characters. Set LANG=C.UTF-8 or LC_ALL=C.UTF-8.", jnuEncoding);
+        }
+
         Path rootPath = Path.of(libraryPath);
         if (!Files.exists(rootPath) || !Files.isDirectory(rootPath)) {
             log.warn("Music library path does not exist or is not a directory: {}", libraryPath);
