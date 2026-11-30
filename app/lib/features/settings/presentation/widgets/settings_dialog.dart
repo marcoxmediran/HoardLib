@@ -108,7 +108,7 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                 controller: _urlController,
                 decoration: InputDecoration(
                   labelText: 'HoardLib Server Base URL',
-                  hintText: 'http://192.168.1.100:8080',
+                  hintText: AppConstants.defaultServerUrl,
                   prefixIcon: const Icon(Icons.dns_rounded),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -132,30 +132,6 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                   ),
                 ),
                 keyboardType: TextInputType.url,
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  ActionChip(
-                    avatar: const Icon(Icons.phone_android_rounded, size: 16),
-                    label: const Text('Android Emulator'),
-                    onPressed: () {
-                      _urlController.text =
-                          AppConstants.defaultAndroidEmulatorUrl;
-                      _testConnection();
-                    },
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.laptop_rounded, size: 16),
-                    label: const Text('Localhost'),
-                    onPressed: () {
-                      _urlController.text = AppConstants.defaultLocalhostUrl;
-                      _testConnection();
-                    },
-                  ),
-                ],
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
@@ -231,88 +207,128 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
               ),
               const SizedBox(height: 8),
               Card(
+                color: theme.colorScheme.surfaceContainerHigh,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'On-Demand Library Scan',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Scans your music directory, indexes new albums & tracks, and refreshes metadata.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: libraryState.isLoading
-                            ? null
-                            : () async {
-                                await ref
-                                    .read(libraryNotifierProvider.notifier)
-                                    .triggerRescan();
-                                final result = ref.read(
-                                  libraryNotifierProvider,
-                                );
-                                result.whenOrNull(
-                                  data: (summary) {
-                                    if (summary != null && context.mounted) {
-                                      showDialog<void>(
-                                        context: context,
-                                        builder: (_) => AlertDialog(
-                                          title: const Text('Scan Complete 🎉'),
-                                          content: Text(
-                                            'Scanned ${summary.artistsScanned} artists, '
-                                            '${summary.albumsScanned} albums, and '
-                                            '${summary.tracksScanned} tracks in '
-                                            '${(summary.durationMs / 1000).toStringAsFixed(2)}s.',
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context),
-                                              child: const Text('OK'),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  error: (err, _) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Scan failed: $err'),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                );
-                              },
-                        icon: libraryState.isLoading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: theme.colorScheme.primaryContainer,
+                            ),
+                            child: Icon(
+                              Icons.radar_rounded,
+                              color: theme.colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'On-Demand Library Scan',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
                                 ),
-                              )
-                            : const Icon(Icons.sync_rounded),
-                        label: Text(
-                          libraryState.isLoading
-                              ? 'Scanning Library...'
-                              : 'Trigger Full Scan',
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Scans your music directory, indexes new albums & tracks, and refreshes metadata.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: libraryState.isLoading
+                              ? null
+                              : () async {
+                                  await ref
+                                      .read(libraryNotifierProvider.notifier)
+                                      .triggerRescan();
+                                  final result = ref.read(
+                                    libraryNotifierProvider,
+                                  );
+                                  result.whenOrNull(
+                                    data: (summary) {
+                                      if (summary != null && context.mounted) {
+                                        showDialog<void>(
+                                          context: context,
+                                          builder: (_) => AlertDialog(
+                                            title: const Text(
+                                              'Scan Complete 🎉',
+                                            ),
+                                            content: Text(
+                                              'Scanned ${summary.artistsScanned} artists, '
+                                              '${summary.albumsScanned} albums, and '
+                                              '${summary.tracksScanned} tracks in '
+                                              '${(summary.durationMs / 1000).toStringAsFixed(2)}s.',
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(context),
+                                                child: const Text('OK'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    error: (err, _) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Scan failed: $err'),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  );
+                                },
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: libraryState.isLoading
+                              ? SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                )
+                              : const Icon(Icons.sync_rounded),
+                          label: Text(
+                            libraryState.isLoading
+                                ? 'Scanning Library...'
+                                : 'Trigger Full Scan',
+                          ),
                         ),
                       ),
                     ],

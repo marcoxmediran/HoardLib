@@ -9,7 +9,7 @@ class ServerUrlNotifier extends StateNotifier<String> {
   ServerUrlNotifier(this._storageService)
     : super(
         _storageService.getString(AppConstants.keyServerUrl) ??
-            AppConstants.defaultAndroidEmulatorUrl,
+            AppConstants.defaultServerUrl,
       );
 
   final StorageService _storageService;
