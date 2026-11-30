@@ -118,6 +118,21 @@ void main() {
       expect(find.text('1'), findsOneWidget);
       final currentTile = tester.widget<ListTile>(find.byType(ListTile).first);
       expect(currentTile.selected, isTrue);
+
+      // Swiping down on the queue header closes it, and swiping up on Queue opens it.
+      await tester.fling(
+        find.text('Playing Queue (1 tracks)'),
+        const Offset(0, 250),
+        800,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playing Queue (1 tracks)'), findsNothing);
+
+      await tester.fling(queueFinder, const Offset(0, -250), 800);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
     },
   );
 }

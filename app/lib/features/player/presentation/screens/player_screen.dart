@@ -9,14 +9,97 @@ import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:just_audio/just_audio.dart';
 
 /// Full-screen modal audio player with seek bar, playback controls, and queue sheet.
-class PlayerScreen extends ConsumerWidget {
+class PlayerScreen extends ConsumerStatefulWidget {
   const PlayerScreen({super.key, this.onClose});
 
   /// Optional callback invoked when closing the player; defaults to popping the route.
   final VoidCallback? onClose;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
+}
+
+class _PlayerScreenState extends ConsumerState<PlayerScreen>
+    with SingleTickerProviderStateMixin {
+  static const double _queueHeightFraction = 0.68;
+
+  late final AnimationController _queueSheetController;
+  bool _isQueueOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _queueSheetController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      reverseDuration: const Duration(milliseconds: 180),
+    )..addListener(_onQueueSheetChanged);
+  }
+
+  void _onQueueSheetChanged() {
+    final isOpen = _queueSheetController.value > 0.0;
+    if (isOpen != _isQueueOpen) {
+      setState(() => _isQueueOpen = isOpen);
+    }
+  }
+
+  @override
+  void dispose() {
+    _queueSheetController
+      ..removeListener(_onQueueSheetChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _expandQueue() {
+    _queueSheetController.animateTo(
+      1.0,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.fastOutSlowIn,
+    );
+  }
+
+  void _collapseQueue() {
+    _queueSheetController.animateTo(
+      0.0,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.fastOutSlowIn,
+    );
+  }
+
+  double get _queueSheetHeight =>
+      MediaQuery.sizeOf(context).height * _queueHeightFraction;
+
+  void _handleQueueDragUpdate(DragUpdateDetails details) {
+    final height = _queueSheetHeight;
+    if (height <= 0) return;
+    _queueSheetController.value =
+        (_queueSheetController.value - details.delta.dy / height).clamp(
+          0.0,
+          1.0,
+        );
+  }
+
+  void _handleQueueDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0.0;
+    final height = _queueSheetHeight;
+    final normalizedVelocity = height > 0 ? -velocity / height : 0.0;
+
+    if (velocity < -300) {
+      _queueSheetController.fling(velocity: normalizedVelocity.clamp(2.0, 6.0));
+    } else if (velocity > 300) {
+      _queueSheetController.fling(
+        velocity: normalizedVelocity.clamp(-6.0, -2.0),
+      );
+    } else if (_queueSheetController.value >= 0.35) {
+      _expandQueue();
+    } else {
+      _collapseQueue();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final apiClient = ref.watch(apiClientProvider);
     final audioPlayerService = ref.watch(audioPlayerServiceProvider);
@@ -46,371 +129,444 @@ class PlayerScreen extends ConsumerWidget {
         ? apiClient.resolveUrl(currentAlbum.coverUrl)
         : null;
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
-          onPressed: onClose ?? () => Navigator.pop(context),
-        ),
-        title: Column(
-          children: [
-            Text(
-              'PLAYING FROM ALBUM',
-              style: TextStyle(
-                fontSize: 10,
-                letterSpacing: 1.2,
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.onSurfaceVariant,
+    return PopScope(
+      canPop: !_isQueueOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isQueueOpen) {
+          _collapseQueue();
+        }
+      },
+      child: Stack(
+        children: [
+          Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
+                onPressed: widget.onClose ?? () => Navigator.pop(context),
               ),
-            ),
-            Text(
-              currentAlbum?.title ?? 'HoardLib',
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: Column(
-            children: [
-              Expanded(
-                child: Center(
-                  child: Hero(
-                    tag: 'current_playing_art',
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        maxHeight: 380,
-                        maxWidth: 380,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 20,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: AlbumCoverImage(
-                            localCoverPath: currentAlbum?.localCoverPath,
-                            hasCover: currentAlbum?.hasCover ?? false,
-                            resolvedCoverUrl: resolvedCoverUrl,
-                            fallbackIcon: Icons.music_note_rounded,
-                            fallbackIconSize: 80,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        currentTrack?.title ?? 'No Track Selected',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${currentTrack?.resolveArtistName(currentAlbum?.artistName ?? 'Unknown Artist') ?? currentAlbum?.artistName ?? 'Unknown Artist'}${currentAlbum?.year != null ? ' • ${currentAlbum!.year}' : ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Column(
+              title: Column(
                 children: [
-                  Slider(
-                    value: position.inMilliseconds.toDouble().clamp(
-                      0.0,
-                      duration.inMilliseconds.toDouble() > 0
-                          ? duration.inMilliseconds.toDouble()
-                          : 0.0,
+                  Text(
+                    'PLAYING FROM ALBUM',
+                    style: TextStyle(
+                      fontSize: 10,
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    max: duration.inMilliseconds.toDouble() > 0
-                        ? duration.inMilliseconds.toDouble()
-                        : 1.0,
-                    onChanged: (val) {
-                      ref
-                          .read(audioControllerProvider)
-                          .seek(Duration(milliseconds: val.toInt()));
-                    },
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          Formatters.formatDuration(position),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: theme.colorScheme.onSurfaceVariant,
+                  Text(
+                    currentAlbum?.title ?? 'HoardLib',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              centerTitle: true,
+            ),
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 8,
+                ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Center(
+                        child: Hero(
+                          tag: 'current_playing_art',
+                          child: Container(
+                            constraints: const BoxConstraints(
+                              maxHeight: 380,
+                              maxWidth: 380,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.25),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: AspectRatio(
+                                aspectRatio: 1,
+                                child: AlbumCoverImage(
+                                  localCoverPath: currentAlbum?.localCoverPath,
+                                  hasCover: currentAlbum?.hasCover ?? false,
+                                  resolvedCoverUrl: resolvedCoverUrl,
+                                  fallbackIcon: Icons.music_note_rounded,
+                                  fallbackIconSize: 80,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                        Text(
-                          Formatters.formatDuration(duration),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              currentTrack?.title ?? 'No Track Selected',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${currentTrack?.resolveArtistName(currentAlbum?.artistName ?? 'Unknown Artist') ?? currentAlbum?.artistName ?? 'Unknown Artist'}${currentAlbum?.year != null ? ' • ${currentAlbum!.year}' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Column(
+                      children: [
+                        Slider(
+                          value: position.inMilliseconds.toDouble().clamp(
+                            0.0,
+                            duration.inMilliseconds.toDouble() > 0
+                                ? duration.inMilliseconds.toDouble()
+                                : 0.0,
+                          ),
+                          max: duration.inMilliseconds.toDouble() > 0
+                              ? duration.inMilliseconds.toDouble()
+                              : 1.0,
+                          onChanged: (val) {
+                            ref
+                                .read(audioControllerProvider)
+                                .seek(Duration(milliseconds: val.toInt()));
+                          },
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                Formatters.formatDuration(position),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              Text(
+                                Formatters.formatDuration(duration),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  StreamBuilder<bool>(
-                    stream: audioPlayerService.shuffleModeEnabledStream,
-                    builder: (context, snapshot) {
-                      final shuffleEnabled = snapshot.data ?? false;
-                      return IconButton(
-                        icon: Icon(
-                          Icons.shuffle_rounded,
-                          color: shuffleEnabled
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.outline,
-                        ),
-                        onPressed: () {
-                          ref
-                              .read(audioControllerProvider)
-                              .setShuffleMode(!shuffleEnabled);
-                        },
-                      );
-                    },
-                  ),
-                  IconButton(
-                    iconSize: 38,
-                    icon: const Icon(Icons.skip_previous_rounded),
-                    onPressed: () {
-                      ref.read(audioControllerProvider).seekToPrevious();
-                    },
-                  ),
-                  Container(
-                    width: 68,
-                    height: 68,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: theme.colorScheme.primary,
-                    ),
-                    child: isBuffering
-                        ? Center(
-                            child: SizedBox(
-                              width: 28,
-                              height: 28,
-                              child: CircularProgressIndicator(
-                                color: theme.colorScheme.onPrimary,
-                                strokeWidth: 3,
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        StreamBuilder<bool>(
+                          stream: audioPlayerService.shuffleModeEnabledStream,
+                          builder: (context, snapshot) {
+                            final shuffleEnabled = snapshot.data ?? false;
+                            return IconButton(
+                              icon: Icon(
+                                Icons.shuffle_rounded,
+                                color: shuffleEnabled
+                                    ? theme.colorScheme.primary
+                                    : theme.colorScheme.outline,
                               ),
-                            ),
-                          )
-                        : IconButton(
-                            iconSize: 36,
-                            icon: Icon(
-                              isPlaying
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                              color: theme.colorScheme.onPrimary,
-                            ),
-                            onPressed: () {
-                              if (isPlaying) {
-                                ref.read(audioControllerProvider).pause();
-                              } else {
-                                ref.read(audioControllerProvider).play();
-                              }
-                            },
+                              onPressed: () {
+                                ref
+                                    .read(audioControllerProvider)
+                                    .setShuffleMode(!shuffleEnabled);
+                              },
+                            );
+                          },
+                        ),
+                        IconButton(
+                          iconSize: 38,
+                          icon: const Icon(Icons.skip_previous_rounded),
+                          onPressed: () {
+                            ref.read(audioControllerProvider).seekToPrevious();
+                          },
+                        ),
+                        Container(
+                          width: 68,
+                          height: 68,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: theme.colorScheme.primary,
                           ),
-                  ),
-                  IconButton(
-                    iconSize: 38,
-                    icon: const Icon(Icons.skip_next_rounded),
-                    onPressed: () {
-                      ref.read(audioControllerProvider).seekToNext();
-                    },
-                  ),
-                  StreamBuilder<LoopMode>(
-                    stream: audioPlayerService.loopModeStream,
-                    builder: (context, snapshot) {
-                      final loopMode = snapshot.data ?? LoopMode.off;
-                      final (loopIcon, loopColor) = switch (loopMode) {
-                        LoopMode.one => (
-                          Icons.repeat_one_rounded,
-                          theme.colorScheme.primary,
+                          child: isBuffering
+                              ? Center(
+                                  child: SizedBox(
+                                    width: 28,
+                                    height: 28,
+                                    child: CircularProgressIndicator(
+                                      color: theme.colorScheme.onPrimary,
+                                      strokeWidth: 3,
+                                    ),
+                                  ),
+                                )
+                              : IconButton(
+                                  iconSize: 36,
+                                  icon: Icon(
+                                    isPlaying
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    color: theme.colorScheme.onPrimary,
+                                  ),
+                                  onPressed: () {
+                                    if (isPlaying) {
+                                      ref.read(audioControllerProvider).pause();
+                                    } else {
+                                      ref.read(audioControllerProvider).play();
+                                    }
+                                  },
+                                ),
                         ),
-                        LoopMode.all => (
-                          Icons.repeat_rounded,
-                          theme.colorScheme.primary,
+                        IconButton(
+                          iconSize: 38,
+                          icon: const Icon(Icons.skip_next_rounded),
+                          onPressed: () {
+                            ref.read(audioControllerProvider).seekToNext();
+                          },
                         ),
-                        LoopMode.off => (
-                          Icons.repeat_rounded,
-                          theme.colorScheme.outline,
+                        StreamBuilder<LoopMode>(
+                          stream: audioPlayerService.loopModeStream,
+                          builder: (context, snapshot) {
+                            final loopMode = snapshot.data ?? LoopMode.off;
+                            final (loopIcon, loopColor) = switch (loopMode) {
+                              LoopMode.one => (
+                                Icons.repeat_one_rounded,
+                                theme.colorScheme.primary,
+                              ),
+                              LoopMode.all => (
+                                Icons.repeat_rounded,
+                                theme.colorScheme.primary,
+                              ),
+                              LoopMode.off => (
+                                Icons.repeat_rounded,
+                                theme.colorScheme.outline,
+                              ),
+                            };
+                            return IconButton(
+                              icon: Icon(loopIcon, color: loopColor),
+                              onPressed: () {
+                                final nextMode = switch (loopMode) {
+                                  LoopMode.off => LoopMode.all,
+                                  LoopMode.all => LoopMode.one,
+                                  LoopMode.one => LoopMode.off,
+                                };
+                                ref
+                                    .read(audioControllerProvider)
+                                    .setLoopMode(nextMode);
+                              },
+                            );
+                          },
                         ),
-                      };
-                      return IconButton(
-                        icon: Icon(loopIcon, color: loopColor),
-                        onPressed: () {
-                          final nextMode = switch (loopMode) {
-                            LoopMode.off => LoopMode.all,
-                            LoopMode.all => LoopMode.one,
-                            LoopMode.one => LoopMode.off,
-                          };
-                          ref
-                              .read(audioControllerProvider)
-                              .setLoopMode(nextMode);
-                        },
-                      );
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.onSurfaceVariant,
+                      ],
                     ),
-                    onPressed: () {
-                      _showQueueBottomSheet(
-                        context,
-                        ref,
-                        playlist,
-                        currentIndex,
-                        currentAlbum,
-                      );
-                    },
-                    icon: const Icon(Icons.queue_music_rounded),
-                    label: Text(
-                      playlist.isNotEmpty
-                          ? 'Queue (${playlist.length})'
-                          : 'Queue',
+                    const SizedBox(height: 16),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragUpdate: _handleQueueDragUpdate,
+                      onVerticalDragEnd: _handleQueueDragEnd,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor:
+                                  theme.colorScheme.onSurfaceVariant,
+                            ),
+                            onPressed: _expandQueue,
+                            icon: const Icon(Icons.queue_music_rounded),
+                            label: Text(
+                              playlist.isNotEmpty
+                                  ? 'Queue (${playlist.length})'
+                                  : 'Queue',
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-            ],
+            ),
           ),
-        ),
+          AnimatedBuilder(
+            animation: _queueSheetController,
+            builder: (context, child) {
+              if (_queueSheetController.value == 0.0) {
+                return const SizedBox.shrink();
+              }
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: GestureDetector(
+                      onTap: _collapseQueue,
+                      child: ColoredBox(
+                        color: Colors.black.withValues(
+                          alpha: 0.45 * _queueSheetController.value,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: FractionalTranslation(
+                      translation: Offset(0, 1.0 - _queueSheetController.value),
+                      child: child,
+                    ),
+                  ),
+                ],
+              );
+            },
+            child: _buildQueueSheet(
+              context,
+              theme,
+              playlist,
+              currentIndex,
+              currentAlbum,
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  void _showQueueBottomSheet(
+  Widget _buildQueueSheet(
     BuildContext context,
-    WidgetRef ref,
+    ThemeData theme,
     List<Track> playlist,
     int currentIndex,
     Album? album,
   ) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.6,
-          maxChildSize: 0.9,
-          minChildSize: 0.4,
-          expand: false,
-          builder: (context, scrollController) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 8,
-                  ),
-                  child: Text(
-                    'Playing Queue (${playlist.length} tracks)',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+    final sheetColor =
+        theme.bottomSheetTheme.backgroundColor ??
+        theme.colorScheme.surfaceContainerLow;
+
+    return Material(
+      color: sheetColor,
+      elevation: 8,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: _queueSheetHeight,
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: _handleQueueDragUpdate,
+              onVerticalDragEnd: _handleQueueDragEnd,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 12, bottom: 8),
+                      width: 32,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.4,
+                        ),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    controller: scrollController,
-                    itemCount: playlist.length,
-                    itemBuilder: (context, index) {
-                      final track = playlist[index];
-                      final isCurrent = index == currentIndex;
-                      final colorScheme = Theme.of(context).colorScheme;
-                      return ListTile(
-                        selected: isCurrent,
-                        selectedTileColor: colorScheme.primaryContainer,
-                        selectedColor: colorScheme.onPrimaryContainer,
-                        leading: Text(
-                          '${index + 1}',
-                          style: TextStyle(
-                            fontWeight: isCurrent
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                        ),
-                        title: Text(
-                          track.title,
-                          style: TextStyle(
-                            fontWeight: isCurrent
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${track.resolveArtistName(album?.artistName ?? 'Unknown Artist')} • ${track.extension.toUpperCase()}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () {
-                          if (album != null) {
-                            ref
-                                .read(audioControllerProvider)
-                                .playTrack(track, album);
-                            Navigator.pop(context);
-                          }
-                        },
-                      );
-                    },
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    child: Text(
+                      'Playing Queue (${playlist.length} tracks)',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            );
-          },
-        );
-      },
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: playlist.length,
+                itemBuilder: (context, index) {
+                  final track = playlist[index];
+                  final isCurrent = index == currentIndex;
+                  final colorScheme = theme.colorScheme;
+                  return ListTile(
+                    selected: isCurrent,
+                    selectedTileColor: colorScheme.primaryContainer,
+                    selectedColor: colorScheme.onPrimaryContainer,
+                    leading: Text(
+                      '${index + 1}',
+                      style: TextStyle(
+                        fontWeight: isCurrent
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ),
+                    title: Text(
+                      track.title,
+                      style: TextStyle(
+                        fontWeight: isCurrent
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${track.resolveArtistName(album?.artistName ?? 'Unknown Artist')} • ${track.extension.toUpperCase()}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () {
+                      if (album != null) {
+                        ref
+                            .read(audioControllerProvider)
+                            .playTrack(track, album);
+                        _collapseQueue();
+                      }
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
