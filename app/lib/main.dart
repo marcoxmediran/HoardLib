@@ -13,7 +13,7 @@ Future<void> main() async {
     androidNotificationChannelId: 'com.mmediran.hoardlib.channel.audio',
     androidNotificationChannelName: 'HoardLib Audio Playback',
     androidNotificationOngoing: true,
-    androidNotificationIcon: 'mipmap/ic_launcher',
+    androidNotificationIcon: 'drawable/ic_notification',
   );
 
   final storageService = await StorageService.init();
