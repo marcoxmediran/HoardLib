@@ -167,10 +167,29 @@ void main() {
 
       expect(find.byType(PlayerScreen), findsNothing);
 
-      // Tapping MiniPlayerDock also opens PlayerScreen, and the down-arrow closes it.
+      // Tapping MiniPlayerDock also opens PlayerScreen, and swiping down on
+      // an open Playing Queue collapses only the queue without closing PlayerScreen.
       await tester.tap(find.text('Swipe Track'));
       await tester.pumpAndSettle();
 
+      expect(find.byType(PlayerScreen), findsOneWidget);
+
+      await tester.tap(find.text('Queue (1)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
+
+      await tester.fling(
+        find.descendant(
+          of: find.byType(PlayerScreen),
+          matching: find.byType(ListView),
+        ),
+        const Offset(0, 250),
+        800,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playing Queue (1 tracks)'), findsNothing);
       expect(find.byType(PlayerScreen), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));

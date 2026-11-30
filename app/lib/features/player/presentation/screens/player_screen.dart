@@ -481,26 +481,38 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               if (_queueSheetController.value == 0.0) {
                 return const SizedBox.shrink();
               }
-              return Stack(
-                children: [
-                  Positioned.fill(
-                    child: GestureDetector(
-                      onTap: _collapseQueue,
-                      child: ColoredBox(
-                        color: Colors.black.withValues(
-                          alpha: 0.45 * _queueSheetController.value,
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // Claim vertical drags so MainShellScreen cannot dismiss PlayerScreen
+                // while the queue sheet is open.
+                onVerticalDragUpdate: (_) {},
+                onVerticalDragEnd: (_) {},
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: GestureDetector(
+                        onTap: _collapseQueue,
+                        onVerticalDragUpdate: _handleQueueDragUpdate,
+                        onVerticalDragEnd: _handleQueueDragEnd,
+                        child: ColoredBox(
+                          color: Colors.black.withValues(
+                            alpha: 0.45 * _queueSheetController.value,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: FractionalTranslation(
-                      translation: Offset(0, 1.0 - _queueSheetController.value),
-                      child: child,
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: FractionalTranslation(
+                        translation: Offset(
+                          0,
+                          1.0 - _queueSheetController.value,
+                        ),
+                        child: child,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               );
             },
             child: _buildQueueSheet(
