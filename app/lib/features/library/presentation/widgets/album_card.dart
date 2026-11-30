@@ -234,7 +234,7 @@ class AlbumCard extends ConsumerWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
-                        vertical: 2,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.65),
@@ -260,15 +260,6 @@ class AlbumCard extends ConsumerWidget {
                             color: album.listened
                                 ? Colors.greenAccent
                                 : Colors.orangeAccent,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            album.listened ? 'Listened' : 'Backlog',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
                           ),
                         ],
                       ),

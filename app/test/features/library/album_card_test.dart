@@ -76,6 +76,35 @@ void main() {
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
   });
 
+  testWidgets('AlbumCard grid mode status badge shows icon without text', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storageService = StorageService(prefs);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storageServiceProvider.overrideWithValue(storageService)],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 180,
+              height: 250,
+              child: AlbumCard(album: testAlbum, showStatusBadges: true),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.fiber_new), findsOneWidget);
+    expect(find.text('Backlog'), findsNothing);
+    expect(find.text('Listened'), findsNothing);
+  });
+
   testWidgets(
     'AlbumCard compact offline mode shows cover art, subtitle, and delete menu',
     (WidgetTester tester) async {
