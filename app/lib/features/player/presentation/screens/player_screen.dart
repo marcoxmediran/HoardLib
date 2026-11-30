@@ -295,6 +295,9 @@ class PlayerScreen extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.colorScheme.onSurfaceVariant,
+                    ),
                     onPressed: () {
                       _showQueueBottomSheet(
                         context,
