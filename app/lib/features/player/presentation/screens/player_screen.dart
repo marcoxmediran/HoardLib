@@ -82,11 +82,11 @@ class PlayerScreen extends ConsumerWidget {
                     tag: 'current_playing_art',
                     child: Container(
                       constraints: const BoxConstraints(
-                        maxHeight: 320,
-                        maxWidth: 320,
+                        maxHeight: 380,
+                        maxWidth: 380,
                       ),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(12),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.25),
@@ -96,7 +96,7 @@ class PlayerScreen extends ConsumerWidget {
                         ],
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(12),
                         child: AspectRatio(
                           aspectRatio: 1,
                           child: AlbumCoverImage(
