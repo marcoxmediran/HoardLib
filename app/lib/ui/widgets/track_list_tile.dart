@@ -72,6 +72,18 @@ class TrackListTile extends ConsumerWidget {
       ),
       subtitle: Row(
         children: [
+          Flexible(
+            child: Text(
+              track.resolveArtistName(album.artistName),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
             decoration: BoxDecoration(

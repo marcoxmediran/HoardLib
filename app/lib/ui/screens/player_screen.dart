@@ -189,7 +189,7 @@ class PlayerScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${currentAlbum?.artistName ?? 'Unknown Artist'}${currentAlbum?.year != null ? ' • ${currentAlbum!.year}' : ''}',
+                        '${currentTrack?.resolveArtistName(currentAlbum?.artistName ?? 'Unknown Artist') ?? currentAlbum?.artistName ?? 'Unknown Artist'}${currentAlbum?.year != null ? ' • ${currentAlbum!.year}' : ''}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -412,7 +412,11 @@ class PlayerScreen extends ConsumerWidget {
                                 : FontWeight.normal,
                           ),
                         ),
-                        subtitle: Text(track.extension.toUpperCase()),
+                        subtitle: Text(
+                          '${track.resolveArtistName(album?.artistName ?? 'Unknown Artist')} • ${track.extension.toUpperCase()}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         onTap: () {
                           if (album != null) {
                             ref

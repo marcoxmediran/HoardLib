@@ -46,6 +46,8 @@ void main() {
         'fileSizeBytes': 5242880,
         'extension': 'mp3',
         'streamUrl': '/api/tracks/1/stream',
+        'artistName': '2 Mello',
+        'artistId': 5,
       };
 
       final track = Track.fromJson(json);
@@ -55,10 +57,39 @@ void main() {
       expect(track.fileSizeBytes, 5242880);
       expect(track.extension, 'mp3');
       expect(track.streamUrl, '/api/tracks/1/stream');
+      expect(track.artistName, '2 Mello');
+      expect(track.artistId, 5);
+      expect(track.resolveArtistName('Fallback'), '2 Mello');
 
       final serialized = track.toJson();
       expect(serialized['id'], 1);
       expect(serialized['title'], 'Pump Up the Love');
+      expect(serialized['artistName'], '2 Mello');
+      expect(serialized['artistId'], 5);
+    });
+
+    test('Track model parses nested artist and falls back when missing', () {
+      final nestedArtistTrack = Track.fromJson({
+        'id': 2,
+        'title': 'Collab Track',
+        'fileSizeBytes': 1024,
+        'extension': 'flac',
+        'streamUrl': '/api/tracks/2/stream',
+        'artist': {'id': 9, 'name': 'Guest Artist'},
+      });
+      expect(nestedArtistTrack.artistId, 9);
+      expect(nestedArtistTrack.artistName, 'Guest Artist');
+      expect(nestedArtistTrack.resolveArtistName('Album Artist'), 'Guest Artist');
+
+      final missingArtistTrack = Track.fromJson({
+        'id': 3,
+        'title': 'Legacy Track',
+        'fileSizeBytes': 1024,
+        'extension': 'mp3',
+        'streamUrl': '/api/tracks/3/stream',
+      });
+      expect(missingArtistTrack.artistName, isNull);
+      expect(missingArtistTrack.resolveArtistName('Album Artist'), 'Album Artist');
     });
 
     test('Album model json parsing with nested tracks', () {

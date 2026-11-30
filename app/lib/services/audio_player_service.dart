@@ -59,7 +59,7 @@ class AudioPlayerService {
         id: track.id.toString(),
         album: album.title,
         title: track.title,
-        artist: album.artistName,
+        artist: track.resolveArtistName(album.artistName),
         artUri:
             album.localCoverPath != null &&
                 File(album.localCoverPath!).existsSync()

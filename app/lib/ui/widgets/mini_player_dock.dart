@@ -130,7 +130,10 @@ class MiniPlayerDock extends ConsumerWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            currentAlbum.artistName,
+                            currentTrack?.resolveArtistName(
+                                  currentAlbum.artistName,
+                                ) ??
+                                currentAlbum.artistName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
