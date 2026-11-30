@@ -22,6 +22,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   int _currentIndex = 0;
   late final AnimationController _playerSheetController;
   bool _isPlayerOpen = false;
+  bool _isQueueOpen = false;
 
   final List<Widget> _screens = const [
     DownloadsScreen(),
@@ -106,9 +107,9 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     final backlogCount = backlogAsync.valueOrNull?.length;
 
     return PopScope(
-      canPop: !_isPlayerOpen,
+      canPop: !_isPlayerOpen && !_isQueueOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _isPlayerOpen) {
+        if (!didPop && _isPlayerOpen && !_isQueueOpen) {
           _collapsePlayer();
         }
       },
@@ -234,7 +235,14 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
               behavior: HitTestBehavior.translucent,
               onVerticalDragUpdate: _handlePlayerDragUpdate,
               onVerticalDragEnd: _handlePlayerDragEnd,
-              child: PlayerScreen(onClose: _collapsePlayer),
+              child: PlayerScreen(
+                onClose: _collapsePlayer,
+                onQueueOpenChanged: (isOpen) {
+                  if (isOpen != _isQueueOpen) {
+                    setState(() => _isQueueOpen = isOpen);
+                  }
+                },
+              ),
             ),
           ),
         ],

@@ -11,10 +11,13 @@ import 'package:just_audio/just_audio.dart';
 
 /// Full-screen modal audio player with seek bar, playback controls, and queue sheet.
 class PlayerScreen extends ConsumerStatefulWidget {
-  const PlayerScreen({super.key, this.onClose});
+  const PlayerScreen({super.key, this.onClose, this.onQueueOpenChanged});
 
   /// Optional callback invoked when closing the player; defaults to popping the route.
   final VoidCallback? onClose;
+
+  /// Optional callback invoked when the playing queue opens or closes.
+  final ValueChanged<bool>? onQueueOpenChanged;
 
   @override
   ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
@@ -45,6 +48,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final isOpen = _queueSheetController.value > 0.0;
     if (isOpen != _isQueueOpen) {
       setState(() => _isQueueOpen = isOpen);
+      widget.onQueueOpenChanged?.call(isOpen);
     }
   }
 

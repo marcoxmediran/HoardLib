@@ -192,9 +192,19 @@ void main() {
       expect(find.text('Playing Queue (1 tracks)'), findsNothing);
       expect(find.byType(PlayerScreen), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
+      // Re-open queue and verify Android back navigation pops only the queue
+      // first, then closes PlayerScreen on the second back navigation.
+      await tester.tap(find.text('Queue (1)'));
       await tester.pumpAndSettle();
+      expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
 
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Playing Queue (1 tracks)'), findsNothing);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(find.byType(PlayerScreen), findsNothing);
     },
   );
