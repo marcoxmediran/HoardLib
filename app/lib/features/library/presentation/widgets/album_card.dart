@@ -11,11 +11,31 @@ import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 
 /// Displays an [Album] as either a grid card or a compact list tile.
+///
+/// Used across Backlog, Library, and Offline screens.
 class AlbumCard extends ConsumerWidget {
-  const AlbumCard({super.key, required this.album, this.compact = false});
+  const AlbumCard({
+    super.key,
+    required this.album,
+    this.compact = false,
+    this.showStatusBadges = true,
+    this.showQuickPlayButton = false,
+    this.onDeleteRequested,
+  });
 
   final Album album;
   final bool compact;
+  final bool showStatusBadges;
+  final bool showQuickPlayButton;
+  final VoidCallback? onDeleteRequested;
+
+  /// Formats the album subtitle as `Artist • Year` (or `Artist` if year is null).
+  static String formatSubtitle(Album album) {
+    return [
+      album.artistName,
+      if (album.year != null) '${album.year}',
+    ].join(' • ');
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -75,7 +95,7 @@ class AlbumCard extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${album.artistName}${album.year != null ? ' • ${album.year}' : ''}',
+                  formatSubtitle(album),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -84,7 +104,7 @@ class AlbumCard extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (isDownloaded)
+              if (showStatusBadges && isDownloaded)
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
                   child: Icon(
@@ -129,24 +149,25 @@ class AlbumCard extends ConsumerWidget {
                     ],
                   ),
                 ),
-              IconButton(
-                icon: Icon(
-                  album.listened
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  color: album.listened
-                      ? Colors.green
-                      : theme.colorScheme.outline,
+              if (showStatusBadges)
+                IconButton(
+                  icon: Icon(
+                    album.listened
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: album.listened
+                        ? Colors.green
+                        : theme.colorScheme.outline,
+                  ),
+                  tooltip: album.listened
+                      ? 'Mark as Unlistened'
+                      : 'Mark as Listened',
+                  onPressed: () {
+                    ref
+                        .read(libraryNotifierProvider.notifier)
+                        .toggleListened(album.id);
+                  },
                 ),
-                tooltip: album.listened
-                    ? 'Mark as Unlistened'
-                    : 'Mark as Listened',
-                onPressed: () {
-                  ref
-                      .read(libraryNotifierProvider.notifier)
-                      .toggleListened(album.id);
-                },
-              ),
               IconButton(
                 icon: const Icon(Icons.play_circle_fill_rounded),
                 iconSize: 34,
@@ -155,6 +176,32 @@ class AlbumCard extends ConsumerWidget {
                   ref.read(audioControllerProvider).playAlbum(album);
                 },
               ),
+              if (onDeleteRequested != null)
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert_rounded),
+                  onSelected: (val) {
+                    if (val == 'delete') {
+                      onDeleteRequested!();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete_outline_rounded, color: Colors.red),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Remove from Device',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
           onTap: openAlbumDetail,
@@ -180,50 +227,72 @@ class AlbumCard extends ConsumerWidget {
                     child: coverArt,
                   ),
                 ),
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isDownloaded)
-                          const Padding(
-                            padding: EdgeInsets.only(right: 4),
-                            child: Icon(
-                              Icons.download_done_rounded,
-                              size: 12,
-                              color: Colors.lightGreenAccent,
+                if (showStatusBadges)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isDownloaded)
+                            const Padding(
+                              padding: EdgeInsets.only(right: 4),
+                              child: Icon(
+                                Icons.download_done_rounded,
+                                size: 12,
+                                color: Colors.lightGreenAccent,
+                              ),
+                            ),
+                          Icon(
+                            album.listened
+                                ? Icons.check_circle
+                                : Icons.fiber_new,
+                            size: 13,
+                            color: album.listened
+                                ? Colors.greenAccent
+                                : Colors.orangeAccent,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            album.listened ? 'Listened' : 'Backlog',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
                             ),
                           ),
-                        Icon(
-                          album.listened ? Icons.check_circle : Icons.fiber_new,
-                          size: 13,
-                          color: album.listened
-                              ? Colors.greenAccent
-                              : Colors.orangeAccent,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          album.listened ? 'Listened' : 'Backlog',
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                if (showQuickPlayButton)
+                  Positioned(
+                    bottom: 6,
+                    right: 6,
+                    child: Material(
+                      color: theme.colorScheme.primaryContainer,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        icon: Icon(
+                          Icons.play_arrow_rounded,
+                          color: theme.colorScheme.onPrimaryContainer,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          ref.read(audioControllerProvider).playAlbum(album);
+                        },
+                      ),
+                    ),
+                  ),
                 if (isActiveDownload) ...[
                   Positioned(
                     bottom: 8,
@@ -280,7 +349,7 @@ class AlbumCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${album.artistName}${album.year != null ? ' • ${album.year}' : ''}',
+                    formatSubtitle(album),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

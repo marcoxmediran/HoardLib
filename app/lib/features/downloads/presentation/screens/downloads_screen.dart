@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/features/downloads/models/download_item.dart';
 import 'package:hoardlib/features/downloads/presentation/widgets/active_download_card.dart';
 import 'package:hoardlib/features/downloads/presentation/widgets/delete_offline_album_dialog.dart';
-import 'package:hoardlib/features/downloads/presentation/widgets/downloaded_album_tile.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/library/models/album.dart';
+import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
 
 enum _DownloadSort { title, artist, year }
 
@@ -247,20 +247,20 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             )
           else if (_showAlbumArt)
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               sliver: SliverGrid(
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
-                  childAspectRatio: 0.72,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
+                  childAspectRatio: 0.74,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
                 ),
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final album = filteredAlbums[index];
-                  return DownloadedAlbumTile(
+                  return AlbumCard(
                     album: album,
-                    showAlbumArt: true,
-                    onDeleteRequested: () => _confirmDelete(context, album),
+                    showStatusBadges: false,
+                    showQuickPlayButton: true,
                   );
                 }, childCount: filteredAlbums.length),
               ),
@@ -269,9 +269,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             SliverList(
               delegate: SliverChildBuilderDelegate((context, index) {
                 final album = filteredAlbums[index];
-                return DownloadedAlbumTile(
+                return AlbumCard(
                   album: album,
-                  showAlbumArt: false,
+                  compact: true,
+                  showStatusBadges: false,
                   onDeleteRequested: () => _confirmDelete(context, album),
                 );
               }, childCount: filteredAlbums.length),
