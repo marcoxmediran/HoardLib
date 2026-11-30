@@ -116,11 +116,14 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
         children: [
           Scaffold(
             appBar: AppBar(
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.music_note_rounded, color: Colors.greenAccent),
-                  SizedBox(width: 8),
-                  Text(
+                  Icon(
+                    Icons.music_note_rounded,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
                     'HoardLib',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
