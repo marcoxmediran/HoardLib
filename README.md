@@ -30,15 +30,15 @@ A self-hosted music streaming and backlog tracker for my local music library, bu
 
 ```text
 Music/
-└── Artist Name/
+└── Album Artist/
     └── Album Title (Year)/
         ├── cover.jpg (or .png, .webp, etc.)
-        ├── 01. First Track.mp3
-        └── 02 Second Track.opus
+        ├── 01 Track Artist - First Track.m4a
+        └── 02. Track Artist - Second Track.opus
 ```
 
 - **Album folder**: `<Album Title> (<Year>)` or `<Album Title> (<YYYYMMDD>)` (year is optional, e.g. compilations).
-- **Tracks**: `<Track Number>[.] <Track Title>.<ext>` (`mp3`, `flac`, `m4a`, `aac`, `ogg`, `opus`, `wav`; UTF-8 names supported).
+- **Tracks**: `<Track Number>[.] <Track Artist> - <Track Title>.<ext>` (falls back to `<Track Number>[.] <Track Title>.<ext>` without a track artist; `mp3`, `flac`, `m4a`, `aac`, `ogg`, `opus`, `wav`; UTF-8 names supported).
 - **Cover art**: `cover.<ext>` (`jpg`, `jpeg`, `png`, `webp`, `gif`, `bmp`, case-insensitive).
 
 ## Getting Started
