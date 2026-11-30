@@ -44,6 +44,7 @@ dependencies:
   shared_preferences: ^2.5.2
   cached_network_image: ^3.4.1
   intl: ^0.20.2
+  audio_metadata_reader: ^1.8.1
 
 dev_dependencies:
   flutter_test:

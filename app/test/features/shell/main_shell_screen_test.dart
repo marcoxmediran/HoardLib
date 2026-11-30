@@ -177,7 +177,10 @@ void main() {
       await tester.tap(find.text('Queue (1)'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
+      final sheetSelectorFinder = find.byWidgetPredicate(
+        (widget) => widget is SegmentedButton,
+      );
+      expect(sheetSelectorFinder, findsOneWidget);
 
       await tester.fling(
         find.descendant(
@@ -189,18 +192,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Playing Queue (1 tracks)'), findsNothing);
+      expect(sheetSelectorFinder, findsNothing);
       expect(find.byType(PlayerScreen), findsOneWidget);
 
       // Re-open queue and verify Android back navigation pops only the queue
       // first, then closes PlayerScreen on the second back navigation.
       await tester.tap(find.text('Queue (1)'));
       await tester.pumpAndSettle();
-      expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
+      expect(sheetSelectorFinder, findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Playing Queue (1 tracks)'), findsNothing);
+      expect(sheetSelectorFinder, findsNothing);
       expect(find.byType(PlayerScreen), findsOneWidget);
 
       await tester.binding.handlePopRoute();

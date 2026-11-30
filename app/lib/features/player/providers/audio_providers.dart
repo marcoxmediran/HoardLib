@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
+import 'package:hoardlib/features/player/models/lyrics_data.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
+import 'package:hoardlib/features/player/services/lyrics_service.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -99,4 +101,29 @@ class AudioController(final AudioPlayerService _service, final Ref _ref) {
 final audioControllerProvider = Provider<AudioController>((ref) {
   final service = ref.watch(audioPlayerServiceProvider);
   return AudioController(service, ref);
+});
+
+/// Provides the [LyricsService] for reading embedded offline track lyrics.
+final lyricsServiceProvider = Provider<LyricsService>((ref) => LyricsService());
+
+/// Derives the currently active [Track] from the loaded album and queue index.
+final currentTrackProvider = Provider.autoDispose<Track?>((ref) {
+  final album = ref.watch(currentAlbumProvider);
+  final playerService = ref.watch(audioPlayerServiceProvider);
+  final index = ref.watch(playerIndexStreamProvider).valueOrNull ?? 0;
+  final playlist = playerService.currentPlaylist.isNotEmpty
+      ? playerService.currentPlaylist
+      : (album?.tracks ?? const <Track>[]);
+  if (index < 0 || index >= playlist.length) return null;
+  return playlist[index];
+});
+
+/// Loads embedded lyrics for the currently playing track, if available offline.
+final currentTrackLyricsProvider = FutureProvider.autoDispose<LyricsData?>((
+  ref,
+) async {
+  final track = ref.watch(currentTrackProvider);
+  if (track == null) return null;
+  final service = ref.watch(lyricsServiceProvider);
+  return service.loadLyrics(track);
 });

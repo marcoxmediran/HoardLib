@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
+import 'package:hoardlib/features/player/models/lyrics_data.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
@@ -11,9 +12,11 @@ import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAudioPlayerService implements AudioPlayerService {
-  _FakeAudioPlayerService(this._playlist);
+  _FakeAudioPlayerService(this._playlist, {this.position = Duration.zero});
 
   final List<Track> _playlist;
+  final Duration position;
+  Duration? lastSeekPosition;
 
   @override
   List<Track> get currentPlaylist => _playlist;
@@ -23,7 +26,7 @@ class _FakeAudioPlayerService implements AudioPlayerService {
       Stream.value(PlayerState(false, ProcessingState.ready));
 
   @override
-  Stream<Duration> get positionStream => Stream.value(Duration.zero);
+  Stream<Duration> get positionStream => Stream.value(position);
 
   @override
   Stream<Duration?> get durationStream =>
@@ -37,6 +40,11 @@ class _FakeAudioPlayerService implements AudioPlayerService {
 
   @override
   Stream<LoopMode> get loopModeStream => Stream.value(LoopMode.off);
+
+  @override
+  Future<void> seek(Duration position, {int? index}) async {
+    lastSeekPosition = position;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -82,6 +90,7 @@ void main() {
             currentAlbumProvider.overrideWith(
               (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
             ),
+            currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
           child: const MaterialApp(home: PlayerScreen()),
         ),
@@ -93,9 +102,12 @@ void main() {
       expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
       expect(find.byIcon(Icons.radio_button_unchecked_rounded), findsNothing);
 
-      // Queue button is in the lower thumb zone (not inside the AppBar).
+      // Queue and Lyrics buttons are in the lower thumb zone (not inside the AppBar).
       final queueFinder = find.text('Queue (1)');
+      final lyricsButtonFinder = find.widgetWithText(TextButton, 'Lyrics');
       expect(queueFinder, findsOneWidget);
+      expect(lyricsButtonFinder, findsOneWidget);
+      expect(tester.widget<TextButton>(lyricsButtonFinder).onPressed, isNull);
       expect(
         find.descendant(
           of: find.byType(AppBar),
@@ -113,32 +125,32 @@ void main() {
       await tester.tap(queueFinder);
       await tester.pumpAndSettle();
 
-      expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
+      expect(find.byType(SegmentedButton<Object?>), findsNothing);
+      final sheetSelectorFinder = find.byWidgetPredicate(
+        (widget) => widget is SegmentedButton,
+      );
+      expect(sheetSelectorFinder, findsOneWidget);
       expect(find.byIcon(Icons.graphic_eq_rounded), findsNothing);
       expect(find.text('1'), findsOneWidget);
       final currentTile = tester.widget<ListTile>(find.byType(ListTile).first);
       expect(currentTile.selected, isTrue);
 
       // Swiping down on the queue header closes it, and swiping up on Queue opens it.
-      await tester.fling(
-        find.text('Playing Queue (1 tracks)'),
-        const Offset(0, 250),
-        800,
-      );
+      await tester.fling(sheetSelectorFinder, const Offset(0, 250), 800);
       await tester.pumpAndSettle();
 
-      expect(find.text('Playing Queue (1 tracks)'), findsNothing);
+      expect(sheetSelectorFinder, findsNothing);
 
       await tester.fling(queueFinder, const Offset(0, -250), 800);
       await tester.pumpAndSettle();
 
-      expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
+      expect(sheetSelectorFinder, findsOneWidget);
 
       // Swiping down on the list while at the top also dismisses the queue.
       await tester.fling(find.byType(ListView), const Offset(0, 250), 800);
       await tester.pumpAndSettle();
 
-      expect(find.text('Playing Queue (1 tracks)'), findsNothing);
+      expect(sheetSelectorFinder, findsNothing);
     },
   );
 
@@ -180,5 +192,108 @@ void main() {
     final appBarCenter = tester.getCenter(find.byType(AppBar));
     final headerCenter = tester.getCenter(find.text('PLAYING FROM ALBUM'));
     expect(headerCenter.dx, closeTo(appBarCenter.dx, 1.0));
+  });
+
+  testWidgets(
+    'PlayerScreen opens synced lyrics, seeks on tap, and switches to Queue',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+      final fakeAudioService = _FakeAudioPlayerService([
+        testTrack,
+      ], position: const Duration(seconds: 6));
+      const syncedLyrics = SyncedLyrics(
+        lines: [
+          SyncedLyricLine(
+            timestamp: Duration(seconds: 2),
+            text: 'First synced line',
+          ),
+          SyncedLyricLine(
+            timestamp: Duration(seconds: 10),
+            text: 'Second synced line',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+            currentTrackLyricsProvider.overrideWith(
+              (ref) async => syncedLyrics,
+            ),
+          ],
+          child: const MaterialApp(home: PlayerScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final lyricsButtonFinder = find.widgetWithText(TextButton, 'Lyrics');
+      expect(
+        tester.widget<TextButton>(lyricsButtonFinder).onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(lyricsButtonFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('First synced line'), findsOneWidget);
+      expect(find.text('Second synced line'), findsOneWidget);
+
+      await tester.tap(find.text('Second synced line'));
+      await tester.pumpAndSettle();
+      expect(fakeAudioService.lastSeekPosition, const Duration(seconds: 10));
+
+      // Switch to Queue tab inside the sliding sheet.
+      final segmentedFinder = find.byWidgetPredicate(
+        (widget) => widget is SegmentedButton,
+      );
+      await tester.tap(
+        find.descendant(of: segmentedFinder, matching: find.text('Queue (1)')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ListTile), findsOneWidget);
+    },
+  );
+
+  testWidgets('PlayerScreen displays unsynced plain-text lyrics', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storageService = StorageService(prefs);
+    final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+          currentAlbumProvider.overrideWith(
+            (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+          ),
+          currentTrackLyricsProvider.overrideWith(
+            (ref) async => const UnsyncedLyrics(
+              text: 'Plain verse one\nPlain chorus line',
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: PlayerScreen()),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextButton, 'Lyrics'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Plain verse one\nPlain chorus line'), findsOneWidget);
   });
 }

@@ -5,9 +5,13 @@ import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
+import 'package:hoardlib/features/player/models/lyrics_data.dart';
+import 'package:hoardlib/features/player/presentation/widgets/lyrics_view.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:just_audio/just_audio.dart';
+
+enum _PlayerSheetTab { queue, lyrics }
 
 /// Full-screen modal audio player with seek bar, playback controls, and queue sheet.
 class PlayerScreen extends ConsumerStatefulWidget {
@@ -29,14 +33,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   late final AnimationController _queueSheetController;
   late final ScrollController _queueScrollController;
+  late final ScrollController _lyricsScrollController;
   VelocityTracker? _queueVelocityTracker;
   bool _isDraggingQueueFromList = false;
   bool _isQueueOpen = false;
+  _PlayerSheetTab _activeSheetTab = _PlayerSheetTab.queue;
 
   @override
   void initState() {
     super.initState();
     _queueScrollController = ScrollController();
+    _lyricsScrollController = ScrollController();
     _queueSheetController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 220),
@@ -55,10 +62,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   @override
   void dispose() {
     _queueScrollController.dispose();
+    _lyricsScrollController.dispose();
     _queueSheetController
       ..removeListener(_onQueueSheetChanged)
       ..dispose();
     super.dispose();
+  }
+
+  ScrollController get _activeSheetScrollController =>
+      _activeSheetTab == _PlayerSheetTab.lyrics
+      ? _lyricsScrollController
+      : _queueScrollController;
+
+  void _openSheet(_PlayerSheetTab tab) {
+    setState(() => _activeSheetTab = tab);
+    _expandQueue();
   }
 
   void _expandQueue() {
@@ -115,9 +133,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   void _handleListPointerMove(PointerMoveEvent event) {
     _queueVelocityTracker?.addPosition(event.timeStamp, event.position);
+    final activeController = _activeSheetScrollController;
     final atTop =
-        !_queueScrollController.hasClients ||
-        _queueScrollController.offset <= 0.0;
+        !activeController.hasClients || activeController.offset <= 0.0;
     if (!atTop && !_isDraggingQueueFromList) return;
 
     if (event.delta.dy > 0 || _isDraggingQueueFromList) {
@@ -162,6 +180,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final positionAsync = ref.watch(playerPositionStreamProvider);
     final durationAsync = ref.watch(playerDurationStreamProvider);
     final currentIndexAsync = ref.watch(playerIndexStreamProvider);
+    final lyrics = ref.watch(currentTrackLyricsProvider).valueOrNull;
+    final hasLyrics = lyrics != null;
+    final effectiveTab = hasLyrics ? _activeSheetTab : _PlayerSheetTab.queue;
 
     final currentIndex = currentIndexAsync.valueOrNull ?? 0;
     final playlist = audioPlayerService.currentPlaylist;
@@ -462,13 +483,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               foregroundColor:
                                   theme.colorScheme.onSurfaceVariant,
                             ),
-                            onPressed: _expandQueue,
+                            onPressed: () => _openSheet(_PlayerSheetTab.queue),
                             icon: const Icon(Icons.queue_music_rounded),
                             label: Text(
                               playlist.isNotEmpty
                                   ? 'Queue (${playlist.length})'
                                   : 'Queue',
                             ),
+                          ),
+                          const SizedBox(width: 16),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor:
+                                  theme.colorScheme.onSurfaceVariant,
+                              disabledForegroundColor: theme
+                                  .colorScheme
+                                  .onSurfaceVariant
+                                  .withValues(alpha: 0.38),
+                            ),
+                            onPressed: hasLyrics
+                                ? () => _openSheet(_PlayerSheetTab.lyrics)
+                                : null,
+                            icon: const Icon(Icons.lyrics_rounded),
+                            label: const Text('Lyrics'),
                           ),
                         ],
                       ),
@@ -525,6 +562,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               playlist,
               currentIndex,
               currentAlbum,
+              effectiveTab,
+              lyrics,
             ),
           ),
         ],
@@ -538,7 +577,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     List<Track> playlist,
     int currentIndex,
     Album? album,
+    _PlayerSheetTab activeTab,
+    LyricsData? lyrics,
   ) {
+    final hasLyrics = lyrics != null;
     final sheetColor =
         theme.bottomSheetTheme.backgroundColor ??
         theme.colorScheme.surfaceContainerLow;
@@ -579,11 +621,45 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       horizontal: 20,
                       vertical: 8,
                     ),
-                    child: Text(
-                      'Playing Queue (${playlist.length} tracks)',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<_PlayerSheetTab>(
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment<_PlayerSheetTab>(
+                            value: _PlayerSheetTab.queue,
+                            icon: const Icon(
+                              Icons.queue_music_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              playlist.isNotEmpty
+                                  ? 'Queue (${playlist.length})'
+                                  : 'Queue',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          ButtonSegment<_PlayerSheetTab>(
+                            value: _PlayerSheetTab.lyrics,
+                            enabled: hasLyrics,
+                            icon: const Icon(Icons.lyrics_rounded, size: 18),
+                            label: const Text(
+                              'Lyrics',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                        selected: {activeTab},
+                        onSelectionChanged: (selection) {
+                          final selected = selection.first;
+                          if (selected == _PlayerSheetTab.lyrics &&
+                              !hasLyrics) {
+                            return;
+                          }
+                          setState(() => _activeSheetTab = selected);
+                        },
                       ),
                     ),
                   ),
@@ -599,52 +675,61 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   onPointerMove: _handleListPointerMove,
                   onPointerUp: _handleListPointerUp,
                   onPointerCancel: _handleListPointerUp,
-                  child: ListView.builder(
-                    controller: _queueScrollController,
-                    physics: _isDraggingQueueFromList
-                        ? const NeverScrollableScrollPhysics()
-                        : const ClampingScrollPhysics(),
-                    itemCount: playlist.length,
-                    itemBuilder: (context, index) {
-                      final track = playlist[index];
-                      final isCurrent = index == currentIndex;
-                      final colorScheme = theme.colorScheme;
-                      return ListTile(
-                        selected: isCurrent,
-                        selectedTileColor: colorScheme.primaryContainer,
-                        selectedColor: colorScheme.onPrimaryContainer,
-                        leading: Text(
-                          '${index + 1}',
-                          style: TextStyle(
-                            fontWeight: isCurrent
-                                ? FontWeight.bold
-                                : FontWeight.normal,
+                  child: switch (activeTab) {
+                    _PlayerSheetTab.lyrics when lyrics != null => LyricsView(
+                      lyrics: lyrics,
+                      scrollController: _lyricsScrollController,
+                      physics: _isDraggingQueueFromList
+                          ? const NeverScrollableScrollPhysics()
+                          : const ClampingScrollPhysics(),
+                    ),
+                    _ => ListView.builder(
+                      controller: _queueScrollController,
+                      physics: _isDraggingQueueFromList
+                          ? const NeverScrollableScrollPhysics()
+                          : const ClampingScrollPhysics(),
+                      itemCount: playlist.length,
+                      itemBuilder: (context, index) {
+                        final track = playlist[index];
+                        final isCurrent = index == currentIndex;
+                        final colorScheme = theme.colorScheme;
+                        return ListTile(
+                          selected: isCurrent,
+                          selectedTileColor: colorScheme.primaryContainer,
+                          selectedColor: colorScheme.onPrimaryContainer,
+                          leading: Text(
+                            '${index + 1}',
+                            style: TextStyle(
+                              fontWeight: isCurrent
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
                           ),
-                        ),
-                        title: Text(
-                          track.title,
-                          style: TextStyle(
-                            fontWeight: isCurrent
-                                ? FontWeight.bold
-                                : FontWeight.normal,
+                          title: Text(
+                            track.title,
+                            style: TextStyle(
+                              fontWeight: isCurrent
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
                           ),
-                        ),
-                        subtitle: Text(
-                          '${track.resolveArtistName(album?.artistName ?? 'Unknown Artist')} • ${track.extension.toUpperCase()}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () {
-                          if (album != null) {
-                            ref
-                                .read(audioControllerProvider)
-                                .playTrack(track, album);
-                            _collapseQueue();
-                          }
-                        },
-                      );
-                    },
-                  ),
+                          subtitle: Text(
+                            '${track.resolveArtistName(album?.artistName ?? 'Unknown Artist')} • ${track.extension.toUpperCase()}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () {
+                            if (album != null) {
+                              ref
+                                  .read(audioControllerProvider)
+                                  .playTrack(track, album);
+                              _collapseQueue();
+                            }
+                          },
+                        );
+                      },
+                    ),
+                  },
                 ),
               ),
             ),
