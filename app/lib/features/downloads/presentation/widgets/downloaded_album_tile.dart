@@ -86,9 +86,11 @@ class DownloadedAlbumTile extends ConsumerWidget {
                       children: [
                         Icon(Icons.delete_outline_rounded, color: Colors.red),
                         SizedBox(width: 8),
-                        Text(
-                          'Remove from Device',
-                          style: TextStyle(color: Colors.red),
+                        Flexible(
+                          child: Text(
+                            'Remove from Device',
+                            style: TextStyle(color: Colors.red),
+                          ),
                         ),
                       ],
                     ),
@@ -121,24 +123,6 @@ class DownloadedAlbumTile extends ConsumerWidget {
                     localCoverPath: album.localCoverPath,
                     hasCover: album.hasCover,
                     resolvedCoverUrl: resolvedCoverUrl,
-                  ),
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: Material(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      shape: const CircleBorder(),
-                      child: IconButton(
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        tooltip: 'Remove from Device',
-                        onPressed: onDeleteRequested,
-                      ),
-                    ),
                   ),
                   Positioned(
                     bottom: 6,

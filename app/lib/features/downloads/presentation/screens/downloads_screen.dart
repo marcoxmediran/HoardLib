@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/features/downloads/models/download_item.dart';
 import 'package:hoardlib/features/downloads/presentation/widgets/active_download_card.dart';
+import 'package:hoardlib/features/downloads/presentation/widgets/delete_offline_album_dialog.dart';
 import 'package:hoardlib/features/downloads/presentation/widgets/downloaded_album_tile.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/library/models/album.dart';
@@ -62,29 +63,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   }
 
   void _confirmDelete(BuildContext context, Album album) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Offline Album?'),
-        content: Text('Remove "${album.title}" from local device storage?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              ref
-                  .read(downloadedAlbumsProvider.notifier)
-                  .deleteDownload(album.id);
-            },
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
+    showDeleteOfflineAlbumDialog(context, ref, album);
   }
 
   @override
@@ -180,7 +159,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                           () => _searchQuery = val.trim().toLowerCase(),
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Search downloads...',
+                          hintText: 'Search offline music...',
                           prefixIcon: const Icon(
                             Icons.search_rounded,
                             size: 20,
@@ -215,7 +194,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                     const SizedBox(width: 8),
                     PopupMenuButton<_DownloadSort>(
                       icon: const Icon(Icons.sort_rounded),
-                      tooltip: 'Sort downloads',
+                      tooltip: 'Sort offline music',
                       initialValue: _sortBy,
                       onSelected: (sort) => setState(() => _sortBy = sort),
                       itemBuilder: (_) => [
@@ -318,7 +297,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(32),
                   child: Text(
-                    'No downloads match "$_searchQuery"',
+                    'No offline music matches "$_searchQuery"',
                     style: TextStyle(
                       fontSize: 14,
                       color: theme.colorScheme.onSurfaceVariant,

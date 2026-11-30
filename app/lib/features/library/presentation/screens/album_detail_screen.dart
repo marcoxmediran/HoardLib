@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/features/downloads/models/download_item.dart';
+import 'package:hoardlib/features/downloads/presentation/widgets/delete_offline_album_dialog.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/presentation/screens/artist_detail_screen.dart';
@@ -346,7 +347,7 @@ class _DownloadActionButton extends ConsumerWidget {
         icon: const Icon(Icons.download_done_rounded, color: Colors.green),
         tooltip: 'Downloaded (Tap to remove)',
         onPressed: () {
-          ref.read(downloadedAlbumsProvider.notifier).deleteDownload(album.id);
+          showDeleteOfflineAlbumDialog(context, ref, album);
         },
       );
     }

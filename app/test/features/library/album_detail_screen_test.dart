@@ -1,0 +1,126 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hoardlib/core/constants/app_constants.dart';
+import 'package:hoardlib/core/storage/storage_service.dart';
+import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
+import 'package:hoardlib/features/downloads/services/download_service.dart';
+import 'package:hoardlib/features/library/models/album.dart';
+import 'package:hoardlib/features/library/presentation/screens/album_detail_screen.dart';
+import 'package:hoardlib/features/library/providers/library_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeDownloadService extends DownloadService {
+  _FakeDownloadService(super.storage);
+
+  int deleteCallCount = 0;
+
+  @override
+  Future<void> deleteDownloadedAlbum(int albumId) async {
+    deleteCallCount++;
+  }
+}
+
+void main() {
+  const testAlbum = Album(
+    id: 42,
+    title: 'Downloaded Record',
+    year: 2023,
+    listened: false,
+    hasCover: false,
+    coverUrl: '',
+    downloadUrl: '/albums/42/download',
+    artistName: 'Offline Artist',
+    artistId: 7,
+    isDownloaded: true,
+  );
+
+  Future<StorageService> createStorageWithDownloadedAlbum() async {
+    SharedPreferences.setMockInitialValues({
+      AppConstants.keyDownloadedAlbums: jsonEncode([testAlbum.toJson()]),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    return StorageService(prefs);
+  }
+
+  testWidgets(
+    'Tapping downloaded icon opens delete/cancel dialog and cancels safely',
+    (WidgetTester tester) async {
+      final storageService = await createStorageWithDownloadedAlbum();
+      final fakeDownloadService = _FakeDownloadService(storageService);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            downloadServiceProvider.overrideWithValue(fakeDownloadService),
+            albumDetailProvider(testAlbum.id)
+                .overrideWith((ref) => Future.value(testAlbum)),
+          ],
+          child: MaterialApp(
+            home: AlbumDetailScreen(
+              albumId: testAlbum.id,
+              initialAlbum: testAlbum,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.download_done_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Delete Offline Album?'), findsOneWidget);
+      expect(
+        find.text('Remove "Downloaded Record" from local device storage?'),
+        findsOneWidget,
+      );
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('Delete'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Delete Offline Album?'), findsNothing);
+      expect(fakeDownloadService.deleteCallCount, 0);
+    },
+  );
+
+  testWidgets('Confirming delete dialog deletes the offline album', (
+    WidgetTester tester,
+  ) async {
+    final storageService = await createStorageWithDownloadedAlbum();
+    final fakeDownloadService = _FakeDownloadService(storageService);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          downloadServiceProvider.overrideWithValue(fakeDownloadService),
+          albumDetailProvider(testAlbum.id)
+              .overrideWith((ref) => Future.value(testAlbum)),
+        ],
+        child: MaterialApp(
+          home: AlbumDetailScreen(
+            albumId: testAlbum.id,
+            initialAlbum: testAlbum,
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.download_done_rounded));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delete Offline Album?'), findsNothing);
+    expect(fakeDownloadService.deleteCallCount, 1);
+  });
+}

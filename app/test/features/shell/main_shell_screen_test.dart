@@ -37,9 +37,13 @@ void main() {
 
     expect(find.text('HoardLib'), findsOneWidget);
 
+    expect(find.text('Offline'), findsOneWidget);
     expect(find.text('Backlog'), findsOneWidget);
     expect(find.text('Library'), findsOneWidget);
-    expect(find.text('Downloads'), findsOneWidget);
+    expect(find.text('Downloads'), findsNothing);
+
+    // Offline tab is the initial screen.
+    expect(find.text('Offline Music Collection'), findsOneWidget);
 
     await tester.tap(find.text('Library'));
     await tester.pumpAndSettle();
@@ -47,9 +51,9 @@ void main() {
     expect(find.text('Albums'), findsOneWidget);
     expect(find.text('Artists'), findsOneWidget);
 
-    await tester.tap(find.text('Downloads'));
+    await tester.tap(find.text('Backlog'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Offline Music Collection'), findsOneWidget);
+    expect(find.text('Backlog'), findsOneWidget);
   });
 }

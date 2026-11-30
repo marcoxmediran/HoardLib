@@ -8,7 +8,7 @@ import 'package:hoardlib/features/player/presentation/widgets/mini_player_dock.d
 import 'package:hoardlib/features/settings/presentation/widgets/server_status_badge.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/settings_dialog.dart';
 
-/// Root navigation shell hosting Backlog, Library, and Downloads tabs with the mini player dock.
+/// Root navigation shell hosting Offline, Backlog, and Library tabs with the mini player dock.
 class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({super.key});
 
@@ -20,9 +20,9 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   int _currentIndex = 0;
 
   final List<Widget> _screens = const [
+    DownloadsScreen(),
     BacklogScreen(),
     LibraryScreen(),
-    DownloadsScreen(),
   ];
 
   @override
@@ -71,6 +71,11 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                 setState(() => _currentIndex = index);
               },
               destinations: [
+                const NavigationDestination(
+                  icon: Icon(Icons.offline_pin_outlined),
+                  selectedIcon: Icon(Icons.offline_pin_rounded),
+                  label: 'Offline',
+                ),
                 NavigationDestination(
                   icon: Badge(
                     isLabelVisible: backlogCount != null && backlogCount > 0,
@@ -96,11 +101,6 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                   icon: Icon(Icons.library_music_outlined),
                   selectedIcon: Icon(Icons.library_music_rounded),
                   label: 'Library',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.cloud_download_outlined),
-                  selectedIcon: Icon(Icons.cloud_download_rounded),
-                  label: 'Downloads',
                 ),
               ],
             ),
