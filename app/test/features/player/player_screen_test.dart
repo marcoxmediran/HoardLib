@@ -135,4 +135,44 @@ void main() {
       expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
     },
   );
+
+  testWidgets('PlayerScreen keeps AppBar title centered for long album names', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storageService = StorageService(prefs);
+    final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+    const longTitleAlbum = Album(
+      id: 11,
+      title: 'An Extraordinarily Long Album Title That Should Truncate With Ellipsis While Remaining Centered',
+      year: 2024,
+      listened: false,
+      hasCover: false,
+      coverUrl: '',
+      downloadUrl: '/albums/11/download',
+      artistName: 'Test Artist',
+      artistId: 2,
+      tracks: [testTrack],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+          currentAlbumProvider.overrideWith(
+            (ref) => CurrentAlbumNotifier()..setAlbum(longTitleAlbum),
+          ),
+        ],
+        child: const MaterialApp(home: PlayerScreen()),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    final appBarCenter = tester.getCenter(find.byType(AppBar));
+    final headerCenter = tester.getCenter(find.text('PLAYING FROM ALBUM'));
+    expect(headerCenter.dx, closeTo(appBarCenter.dx, 1.0));
+  });
 }

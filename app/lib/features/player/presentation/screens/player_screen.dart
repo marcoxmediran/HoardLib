@@ -144,6 +144,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
                 onPressed: widget.onClose ?? () => Navigator.pop(context),
               ),
+              actions: const [SizedBox(width: kToolbarHeight)],
               title: Column(
                 children: [
                   Text(
@@ -157,6 +158,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   ),
                   Text(
                     currentAlbum?.title ?? 'HoardLib',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
