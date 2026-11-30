@@ -24,7 +24,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   _DownloadSort _sortBy = _DownloadSort.title;
-  bool _showAlbumArt = false;
+  bool _showAlbumArt = true;
 
   @override
   void dispose() {
