@@ -63,127 +63,115 @@ class MiniPlayerDock extends ConsumerWidget {
     return Container(
       color: navBarColor,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Container(
-        decoration: BoxDecoration(
-          color: navBarColor,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.15),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onVerticalDragUpdate: onVerticalDragUpdate,
-          onVerticalDragEnd: onVerticalDragEnd,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap:
-                  onTap ??
-                  () {
-                    showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      useSafeArea: true,
-                      backgroundColor: theme.scaffoldBackgroundColor,
-                      builder: (context) => const PlayerScreen(),
-                    );
-                  },
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
-                            width: 46,
-                            height: 46,
-                            child: AlbumCoverImage(
-                              localCoverPath: currentAlbum.localCoverPath,
-                              hasCover: currentAlbum.hasCover,
-                              resolvedCoverUrl: resolvedCoverUrl,
-                              fallbackIcon: Icons.music_note_rounded,
-                              fallbackIconSize: 20,
-                              showLoadingSpinner: false,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragUpdate: onVerticalDragUpdate,
+        onVerticalDragEnd: onVerticalDragEnd,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap:
+                onTap ??
+                () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    backgroundColor: theme.scaffoldBackgroundColor,
+                    builder: (context) => const PlayerScreen(),
+                  );
+                },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(
+                          width: 46,
+                          height: 46,
+                          child: AlbumCoverImage(
+                            localCoverPath: currentAlbum.localCoverPath,
+                            hasCover: currentAlbum.hasCover,
+                            resolvedCoverUrl: resolvedCoverUrl,
+                            fallbackIcon: Icons.music_note_rounded,
+                            fallbackIconSize: 20,
+                            showLoadingSpinner: false,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              currentTrack?.title ?? currentAlbum.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                currentTrack?.title ?? currentAlbum.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                currentTrack?.resolveArtistName(
-                                      currentAlbum.artistName,
-                                    ) ??
+                            const SizedBox(height: 2),
+                            Text(
+                              currentTrack?.resolveArtistName(
                                     currentAlbum.artistName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                                  ) ??
+                                  currentAlbum.artistName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          icon: Icon(
-                            isPlaying
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 30,
-                          ),
-                          color: theme.colorScheme.primary,
-                          onPressed: () {
-                            if (isPlaying) {
-                              ref.read(audioControllerProvider).pause();
-                            } else {
-                              ref.read(audioControllerProvider).play();
-                            }
-                          },
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          size: 30,
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.skip_next_rounded, size: 28),
-                          color: theme.colorScheme.onSurface,
-                          onPressed: () {
-                            ref.read(audioControllerProvider).seekToNext();
-                          },
-                        ),
-                      ],
-                    ),
+                        color: theme.colorScheme.primary,
+                        onPressed: () {
+                          if (isPlaying) {
+                            ref.read(audioControllerProvider).pause();
+                          } else {
+                            ref.read(audioControllerProvider).play();
+                          }
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.skip_next_rounded, size: 28),
+                        color: theme.colorScheme.onSurface,
+                        onPressed: () {
+                          ref.read(audioControllerProvider).seekToNext();
+                        },
+                      ),
+                    ],
                   ),
-                  LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 2.5,
-                    backgroundColor: Colors.transparent,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      theme.colorScheme.primary,
-                    ),
+                ),
+                LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 2.5,
+                  backgroundColor: Colors.transparent,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    theme.colorScheme.primary,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
