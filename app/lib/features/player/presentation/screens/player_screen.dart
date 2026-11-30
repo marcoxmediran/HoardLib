@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/utils/formatters.dart';
@@ -24,11 +25,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   static const double _queueHeightFraction = 0.68;
 
   late final AnimationController _queueSheetController;
+  late final ScrollController _queueScrollController;
+  VelocityTracker? _queueVelocityTracker;
+  bool _isDraggingQueueFromList = false;
   bool _isQueueOpen = false;
 
   @override
   void initState() {
     super.initState();
+    _queueScrollController = ScrollController();
     _queueSheetController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 220),
@@ -45,6 +50,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   void dispose() {
+    _queueScrollController.dispose();
     _queueSheetController
       ..removeListener(_onQueueSheetChanged)
       ..dispose();
@@ -96,6 +102,50 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     } else {
       _collapseQueue();
     }
+  }
+
+  void _handleListPointerDown(PointerDownEvent event) {
+    _queueVelocityTracker = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.position);
+  }
+
+  void _handleListPointerMove(PointerMoveEvent event) {
+    _queueVelocityTracker?.addPosition(event.timeStamp, event.position);
+    final atTop =
+        !_queueScrollController.hasClients ||
+        _queueScrollController.offset <= 0.0;
+    if (!atTop && !_isDraggingQueueFromList) return;
+
+    if (event.delta.dy > 0 || _isDraggingQueueFromList) {
+      if (!_isDraggingQueueFromList) {
+        setState(() => _isDraggingQueueFromList = true);
+      }
+      _handleQueueDragUpdate(
+        DragUpdateDetails(
+          globalPosition: event.position,
+          delta: Offset(0, event.delta.dy),
+          primaryDelta: event.delta.dy,
+        ),
+      );
+      if (_queueSheetController.value >= 1.0 && event.delta.dy < 0) {
+        setState(() => _isDraggingQueueFromList = false);
+      }
+    }
+  }
+
+  void _handleListPointerUp(PointerEvent event) {
+    if (_isDraggingQueueFromList) {
+      final velocityY =
+          _queueVelocityTracker?.getVelocity().pixelsPerSecond.dy ?? 0.0;
+      setState(() => _isDraggingQueueFromList = false);
+      _handleQueueDragEnd(
+        DragEndDetails(
+          velocity: Velocity(pixelsPerSecond: Offset(0, velocityY)),
+          primaryVelocity: velocityY,
+        ),
+      );
+    }
+    _queueVelocityTracker = null;
   }
 
   @override
@@ -525,47 +575,61 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ),
             ),
             Expanded(
-              child: ListView.builder(
-                itemCount: playlist.length,
-                itemBuilder: (context, index) {
-                  final track = playlist[index];
-                  final isCurrent = index == currentIndex;
-                  final colorScheme = theme.colorScheme;
-                  return ListTile(
-                    selected: isCurrent,
-                    selectedTileColor: colorScheme.primaryContainer,
-                    selectedColor: colorScheme.onPrimaryContainer,
-                    leading: Text(
-                      '${index + 1}',
-                      style: TextStyle(
-                        fontWeight: isCurrent
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                      ),
-                    ),
-                    title: Text(
-                      track.title,
-                      style: TextStyle(
-                        fontWeight: isCurrent
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${track.resolveArtistName(album?.artistName ?? 'Unknown Artist')} • ${track.extension.toUpperCase()}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () {
-                      if (album != null) {
-                        ref
-                            .read(audioControllerProvider)
-                            .playTrack(track, album);
-                        _collapseQueue();
-                      }
+              child: Material(
+                type: MaterialType.transparency,
+                clipBehavior: Clip.hardEdge,
+                child: Listener(
+                  onPointerDown: _handleListPointerDown,
+                  onPointerMove: _handleListPointerMove,
+                  onPointerUp: _handleListPointerUp,
+                  onPointerCancel: _handleListPointerUp,
+                  child: ListView.builder(
+                    controller: _queueScrollController,
+                    physics: _isDraggingQueueFromList
+                        ? const NeverScrollableScrollPhysics()
+                        : const ClampingScrollPhysics(),
+                    itemCount: playlist.length,
+                    itemBuilder: (context, index) {
+                      final track = playlist[index];
+                      final isCurrent = index == currentIndex;
+                      final colorScheme = theme.colorScheme;
+                      return ListTile(
+                        selected: isCurrent,
+                        selectedTileColor: colorScheme.primaryContainer,
+                        selectedColor: colorScheme.onPrimaryContainer,
+                        leading: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            fontWeight: isCurrent
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                        ),
+                        title: Text(
+                          track.title,
+                          style: TextStyle(
+                            fontWeight: isCurrent
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${track.resolveArtistName(album?.artistName ?? 'Unknown Artist')} • ${track.extension.toUpperCase()}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () {
+                          if (album != null) {
+                            ref
+                                .read(audioControllerProvider)
+                                .playTrack(track, album);
+                            _collapseQueue();
+                          }
+                        },
+                      );
                     },
-                  );
-                },
+                  ),
+                ),
               ),
             ),
           ],

@@ -133,6 +133,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
+
+      // Swiping down on the list while at the top also dismisses the queue.
+      await tester.fling(find.byType(ListView), const Offset(0, 250), 800);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playing Queue (1 tracks)'), findsNothing);
     },
   );
 
