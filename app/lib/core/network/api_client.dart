@@ -1,23 +1,21 @@
 import 'package:dio/dio.dart';
-import 'package:hoardlib/models/artist.dart';
-import 'package:hoardlib/models/album.dart';
-import 'package:hoardlib/models/scan_summary.dart';
 
+/// HTTP transport client for communicating with the HoardLib server.
 class ApiClient {
-  late final Dio _dio;
+  ApiClient({required this.baseUrl})
+    : _dio = Dio(
+        BaseOptions(
+          baseUrl: baseUrl,
+          connectTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 15),
+          headers: const {'Accept': 'application/json'},
+        ),
+      );
+
+  final Dio _dio;
   String baseUrl;
 
-  ApiClient({required this.baseUrl}) {
-    _dio = Dio(
-      BaseOptions(
-        baseUrl: baseUrl,
-        connectTimeout: const Duration(seconds: 8),
-        receiveTimeout: const Duration(seconds: 15),
-        headers: {'Accept': 'application/json'},
-      ),
-    );
-  }
-
+  /// Updates the active server base URL, trimming any trailing slash.
   void updateBaseUrl(String newBaseUrl) {
     var sanitized = newBaseUrl.trim();
     if (sanitized.endsWith('/')) {
@@ -27,6 +25,7 @@ class ApiClient {
     _dio.options.baseUrl = sanitized;
   }
 
+  /// Resolves a relative API path against [baseUrl], or returns absolute URLs unchanged.
   String resolveUrl(String relativeOrAbsoluteUrl) {
     if (relativeOrAbsoluteUrl.startsWith('http://') ||
         relativeOrAbsoluteUrl.startsWith('https://')) {
@@ -38,11 +37,12 @@ class ApiClient {
     return '$baseUrl$path';
   }
 
+  /// Checks whether the HoardLib server is reachable.
   Future<bool> checkConnection() async {
     try {
-      final response = await _dio.get(
+      final response = await _dio.get<dynamic>(
         '/api/albums',
-        queryParameters: {'listened': false},
+        queryParameters: const {'listened': false},
         options: Options(
           sendTimeout: const Duration(seconds: 3),
           receiveTimeout: const Duration(seconds: 3),
@@ -54,56 +54,17 @@ class ApiClient {
     }
   }
 
-  Future<List<Artist>> getArtists() async {
-    final response = await _dio.get('/api/artists');
-    if (response.statusCode == 200 && response.data is List) {
-      return (response.data as List)
-          .map((item) => Artist.fromJson(item as Map<String, dynamic>))
-          .toList();
-    }
-    return [];
-  }
+  /// Performs a GET request to [path] with optional [queryParameters].
+  Future<Response<dynamic>> get(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) => _dio.get<dynamic>(path, queryParameters: queryParameters);
 
-  Future<Artist> getArtist(int id) async {
-    final response = await _dio.get('/api/artists/$id');
-    return Artist.fromJson(response.data as Map<String, dynamic>);
-  }
+  /// Performs a POST request to [path] with optional [data].
+  Future<Response<dynamic>> post(String path, {Object? data}) =>
+      _dio.post<dynamic>(path, data: data);
 
-  Future<List<Album>> getAlbums({bool? listened}) async {
-    final queryParams = <String, dynamic>{};
-    if (listened != null) {
-      queryParams['listened'] = listened;
-    }
-
-    final response = await _dio.get(
-      '/api/albums',
-      queryParameters: queryParams,
-    );
-
-    if (response.statusCode == 200 && response.data is List) {
-      return (response.data as List)
-          .map((item) => Album.fromJson(item as Map<String, dynamic>))
-          .toList();
-    }
-    return [];
-  }
-
-  Future<Album> getAlbum(int id) async {
-    final response = await _dio.get('/api/albums/$id');
-    return Album.fromJson(response.data as Map<String, dynamic>);
-  }
-
-  Future<Album> toggleAlbumListened(int id, {bool? listened}) async {
-    Map<String, dynamic>? data;
-    if (listened != null) {
-      data = {'listened': listened};
-    }
-    final response = await _dio.patch('/api/albums/$id/listened', data: data);
-    return Album.fromJson(response.data as Map<String, dynamic>);
-  }
-
-  Future<ScanSummary> triggerScan() async {
-    final response = await _dio.post('/api/library/scan');
-    return ScanSummary.fromJson(response.data as Map<String, dynamic>);
-  }
+  /// Performs a PATCH request to [path] with optional [data].
+  Future<Response<dynamic>> patch(String path, {Object? data}) =>
+      _dio.patch<dynamic>(path, data: data);
 }

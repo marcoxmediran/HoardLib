@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/core/theme/app_theme.dart';
-import 'package:hoardlib/providers/settings_provider.dart';
-import 'package:hoardlib/services/storage_service.dart';
-import 'package:hoardlib/ui/screens/main_shell_screen.dart';
+import 'package:hoardlib/features/settings/providers/settings_providers.dart';
+import 'package:hoardlib/features/shell/presentation/main_shell_screen.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +26,7 @@ Future<void> main() async {
   );
 }
 
+/// Root widget for the HoardLib application.
 class HoardLibApp extends ConsumerWidget {
   const HoardLibApp({super.key});
 
