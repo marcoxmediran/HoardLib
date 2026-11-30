@@ -207,7 +207,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               mainAxisSpacing: 10,
                             ),
                         delegate: SliverChildBuilderDelegate(
-                          (context, index) => AlbumCard(album: filtered[index]),
+                          (context, index) => AlbumCard(
+                            album: filtered[index],
+                            showQuickPlayButton: true,
+                          ),
                           childCount: filtered.length,
                         ),
                       ),

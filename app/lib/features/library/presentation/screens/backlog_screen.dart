@@ -165,7 +165,10 @@ class _BacklogScreenState extends ConsumerState<BacklogScreen> {
                             mainAxisSpacing: 10,
                           ),
                       delegate: SliverChildBuilderDelegate((context, index) {
-                        return AlbumCard(album: filtered[index]);
+                        return AlbumCard(
+                          album: filtered[index],
+                          showQuickPlayButton: true,
+                        );
                       }, childCount: filtered.length),
                     ),
                   );
