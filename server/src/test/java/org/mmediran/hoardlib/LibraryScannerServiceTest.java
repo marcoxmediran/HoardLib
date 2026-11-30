@@ -224,4 +224,34 @@ class LibraryScannerServiceTest {
         Album webpAlbum = albumRepository.findByTitleAndArtistName("Mint Jams", "Casiopea").orElseThrow();
         assertThat(webpAlbum.getCoverPath()).isEqualTo(webpCover.toAbsolutePath().toString());
     }
+
+    @Test
+    void testScanTrackArtistInFilename() throws IOException {
+        Path albumArtistDir = Files.createDirectories(tempMusicDir.resolve("Haruomi Hosono, Shigeru Suzuki, Tatsuro Yamashita"));
+        Path albumDir = Files.createDirectories(albumArtistDir.resolve("PACIFIC (2013)"));
+        Files.writeString(albumDir.resolve("01 Haruomi Hosono - Saigono Rakuen.m4a"), "audio1");
+        Files.writeString(albumDir.resolve("03 Tatsuro Yamashita - Nostalgia of Island.m4a"), "audio2");
+        Files.writeString(albumDir.resolve("14 Luther Vandross, Beyoncé - The Closer I Get to You - Radio Edit.m4a"), "audio3");
+
+        ScanSummaryDto scan = scannerService.scanLibrary();
+        assertThat(scan.artistsScanned()).isEqualTo(1);
+        assertThat(scan.albumsScanned()).isEqualTo(1);
+        assertThat(scan.tracksScanned()).isEqualTo(3);
+
+        Album album = albumRepository.findByTitleAndArtistName("PACIFIC", "Haruomi Hosono, Shigeru Suzuki, Tatsuro Yamashita").orElseThrow();
+        List<Track> tracks = trackRepository.findByAlbumIdOrderByTrackNumberAsc(album.getId());
+        assertThat(tracks).hasSize(3);
+
+        assertThat(tracks.get(0).getTrackNumber()).isEqualTo(1);
+        assertThat(tracks.get(0).getArtist()).isEqualTo("Haruomi Hosono");
+        assertThat(tracks.get(0).getTitle()).isEqualTo("Saigono Rakuen");
+
+        assertThat(tracks.get(1).getTrackNumber()).isEqualTo(3);
+        assertThat(tracks.get(1).getArtist()).isEqualTo("Tatsuro Yamashita");
+        assertThat(tracks.get(1).getTitle()).isEqualTo("Nostalgia of Island");
+
+        assertThat(tracks.get(2).getTrackNumber()).isEqualTo(14);
+        assertThat(tracks.get(2).getArtist()).isEqualTo("Luther Vandross, Beyoncé");
+        assertThat(tracks.get(2).getTitle()).isEqualTo("The Closer I Get to You - Radio Edit");
+    }
 }

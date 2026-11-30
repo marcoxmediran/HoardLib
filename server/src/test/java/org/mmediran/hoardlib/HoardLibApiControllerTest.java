@@ -77,7 +77,7 @@ class HoardLibApiControllerTest {
         album1.setCoverPath(coverFile.toAbsolutePath().toString());
         album1.setListened(false);
 
-        track1 = new Track("Pump Up the Love", 1, audioFile.toAbsolutePath().toString(),
+        track1 = new Track("Pump Up the Love", "2 Mello", 1, audioFile.toAbsolutePath().toString(),
                 Files.size(audioFile), "mp3", album1);
         album1.addTrack(track1);
 
@@ -143,6 +143,7 @@ class HoardLibApiControllerTest {
                 .andExpect(jsonPath("$.coverUrl", is("/api/albums/" + album1.getId() + "/cover")))
                 .andExpect(jsonPath("$.downloadUrl", is("/api/albums/" + album1.getId() + "/download")))
                 .andExpect(jsonPath("$.tracks[0].title", is("Pump Up the Love")))
+                .andExpect(jsonPath("$.tracks[0].artist", is("2 Mello")))
                 .andExpect(jsonPath("$.tracks[0].streamUrl", is("/api/tracks/" + track1.getId() + "/stream")));
     }
 

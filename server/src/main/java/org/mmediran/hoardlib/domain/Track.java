@@ -13,6 +13,8 @@ public class Track {
     @Column(nullable = false)
     private String title;
 
+    private String artist;
+
     private Integer trackNumber;
 
     @Column(nullable = false, length = 1000)
@@ -30,7 +32,12 @@ public class Track {
     }
 
     public Track(String title, Integer trackNumber, String filePath, long fileSizeBytes, String extension, Album album) {
+        this(title, null, trackNumber, filePath, fileSizeBytes, extension, album);
+    }
+
+    public Track(String title, String artist, Integer trackNumber, String filePath, long fileSizeBytes, String extension, Album album) {
         this.title = title;
+        this.artist = artist;
         this.trackNumber = trackNumber;
         this.filePath = filePath;
         this.fileSizeBytes = fileSizeBytes;
@@ -52,6 +59,14 @@ public class Track {
 
     public void setTitle(String title) {
         this.title = title;
+    }
+
+    public String getArtist() {
+        return artist;
+    }
+
+    public void setArtist(String artist) {
+        this.artist = artist;
     }
 
     public Integer getTrackNumber() {

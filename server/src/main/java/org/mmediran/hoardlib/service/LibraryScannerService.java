@@ -29,7 +29,13 @@ public class LibraryScannerService {
     // Matches "<Album Title> (<YearOrDate>)", e.g. "The Original Soundtrack (2006)" or "Ponpon_Live (20250409)"
     private static final Pattern ALBUM_DIR_WITH_YEAR_PATTERN = Pattern.compile("^(.+)\\s+\\((\\d{4,8})\\)$");
 
-    // Matches "<TrackNumber>[.] <Title>.<ext>", e.g. "01. Une Nuit a Paris.mp3" or "01 Une Nuit a Paris.mp3"
+    // Matches "<TrackNumber>[.] <Artist> - <Title>.<ext>", e.g. "03 Tatsuro Yamashita - Nostalgia of Island.m4a"
+    private static final Pattern TRACK_FILE_WITH_ARTIST_PATTERN = Pattern.compile(
+            "^(\\d+)\\.?\\s*(.+?)\\s+-\\s+(.+)\\.(mp3|flac|m4a|aac|ogg|opus|wav)$",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    // Fallback: Matches "<TrackNumber>[.] <Title>.<ext>", e.g. "01. Une Nuit a Paris.mp3" or "01 Une Nuit a Paris.mp3"
     private static final Pattern TRACK_FILE_PATTERN = Pattern.compile(
             "^(\\d+)\\.?\\s*(.+)\\.(mp3|flac|m4a|aac|ogg|opus|wav)$",
             Pattern.CASE_INSENSITIVE
@@ -156,25 +162,39 @@ public class LibraryScannerService {
 
                             for (Path trackFile : trackFileList) {
                                 String filename = trackFile.getFileName().toString();
-                                Matcher trackMatcher = TRACK_FILE_PATTERN.matcher(filename);
+                                Matcher trackWithArtistMatcher = TRACK_FILE_WITH_ARTIST_PATTERN.matcher(filename);
+                                final int trackNumber;
+                                final String trackArtist;
+                                final String trackTitle;
+                                final String extension;
 
-                                if (!trackMatcher.matches()) {
-                                    continue;
+                                if (trackWithArtistMatcher.matches()) {
+                                    trackNumber = Integer.parseInt(trackWithArtistMatcher.group(1).trim());
+                                    trackArtist = trackWithArtistMatcher.group(2).trim();
+                                    trackTitle = trackWithArtistMatcher.group(3).trim();
+                                    extension = trackWithArtistMatcher.group(4).toLowerCase();
+                                } else {
+                                    Matcher trackMatcher = TRACK_FILE_PATTERN.matcher(filename);
+                                    if (!trackMatcher.matches()) {
+                                        continue;
+                                    }
+                                    trackNumber = Integer.parseInt(trackMatcher.group(1).trim());
+                                    trackArtist = null;
+                                    trackTitle = trackMatcher.group(2).trim();
+                                    extension = trackMatcher.group(3).toLowerCase();
                                 }
 
-                                int trackNumber = Integer.parseInt(trackMatcher.group(1).trim());
-                                String trackTitle = trackMatcher.group(2).trim();
-                                String extension = trackMatcher.group(3).toLowerCase();
                                 String absolutePath = trackFile.toAbsolutePath().toString();
                                 long fileSize = Files.size(trackFile);
                                 scannedFilePaths.add(absolutePath);
 
                                 Track track = existingTracksByPath.get(absolutePath);
                                 if (track == null) {
-                                    track = new Track(trackTitle, trackNumber, absolutePath, fileSize, extension, album);
+                                    track = new Track(trackTitle, trackArtist, trackNumber, absolutePath, fileSize, extension, album);
                                     album.addTrack(track);
                                 } else {
                                     track.setTitle(trackTitle);
+                                    track.setArtist(trackArtist);
                                     track.setTrackNumber(trackNumber);
                                     track.setFileSizeBytes(fileSize);
                                     track.setExtension(extension);

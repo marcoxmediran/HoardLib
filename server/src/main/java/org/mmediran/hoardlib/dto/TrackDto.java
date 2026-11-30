@@ -5,6 +5,7 @@ import org.mmediran.hoardlib.domain.Track;
 public record TrackDto(
     Long id,
     String title,
+    String artist,
     Integer trackNumber,
     long fileSizeBytes,
     String extension,
@@ -14,6 +15,7 @@ public record TrackDto(
         return new TrackDto(
             track.getId(),
             track.getTitle(),
+            track.getArtist(),
             track.getTrackNumber(),
             track.getFileSizeBytes(),
             track.getExtension(),
