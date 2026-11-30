@@ -46,7 +46,7 @@ class _BacklogScreenState extends ConsumerState<BacklogScreen> {
                           () => _searchQuery = val.trim().toLowerCase(),
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Search backlog albums & artists...',
+                          hintText: 'Search backlog albums & artists',
                           prefixIcon: const Icon(
                             Icons.search_rounded,
                             size: 20,

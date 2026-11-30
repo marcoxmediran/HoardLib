@@ -80,8 +80,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ),
                             decoration: InputDecoration(
                               hintText: _viewType == LibraryViewType.albums
-                                  ? 'Search albums & artists...'
-                                  : 'Search artists...',
+                                  ? 'Search albums & artists'
+                                  : 'Search artists',
                               prefixIcon: const Icon(
                                 Icons.search_rounded,
                                 size: 20,

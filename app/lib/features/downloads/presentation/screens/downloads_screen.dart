@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/features/downloads/models/download_item.dart';
 import 'package:hoardlib/features/downloads/presentation/widgets/active_download_card.dart';
 import 'package:hoardlib/features/downloads/presentation/widgets/delete_offline_album_dialog.dart';
@@ -10,7 +9,7 @@ import 'package:hoardlib/features/library/models/album.dart';
 
 enum _DownloadSort { title, artist, year }
 
-/// Displays offline-downloaded albums, active downloads, and storage usage.
+/// Displays offline-downloaded albums and active downloads.
 class DownloadsScreen extends ConsumerStatefulWidget {
   const DownloadsScreen({super.key});
 
@@ -71,7 +70,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final theme = Theme.of(context);
     final downloadedAlbums = ref.watch(downloadedAlbumsProvider);
     final activeDownloads = ref.watch(activeDownloadsProvider);
-    final storageUsageAsync = ref.watch(storageUsageProvider);
 
     final filteredAlbums = _filterAndSort(downloadedAlbums);
 
@@ -87,69 +85,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Card(
-                color: theme.colorScheme.surfaceContainerHigh,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: theme.colorScheme.primaryContainer,
-                        ),
-                        child: Icon(
-                          Icons.download_done_rounded,
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Offline Music Collection',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            storageUsageAsync.when(
-                              data: (bytes) => Text(
-                                '${downloadedAlbums.length} albums • ${Formatters.formatBytes(bytes)} used',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              loading: () => const Text(
-                                'Calculating storage...',
-                                style: TextStyle(fontSize: 13),
-                              ),
-                              error: (_, _) => Text(
-                                '${downloadedAlbums.length} albums offline',
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
           if (downloadedAlbums.isNotEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Row(
                   children: [
                     Expanded(
@@ -159,7 +98,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                           () => _searchQuery = val.trim().toLowerCase(),
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Search offline music...',
+                          hintText: 'Search offline music',
                           prefixIcon: const Icon(
                             Icons.search_rounded,
                             size: 20,

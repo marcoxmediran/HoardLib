@@ -43,7 +43,7 @@ void main() {
     expect(find.text('Downloads'), findsNothing);
 
     // Offline tab is the initial screen.
-    expect(find.text('Offline Music Collection'), findsOneWidget);
+    expect(find.text('No Offline Albums'), findsOneWidget);
 
     await tester.tap(find.text('Library'));
     await tester.pumpAndSettle();
