@@ -368,13 +368,19 @@ class PlayerScreen extends ConsumerWidget {
                     itemBuilder: (context, index) {
                       final track = playlist[index];
                       final isCurrent = index == currentIndex;
+                      final colorScheme = Theme.of(context).colorScheme;
                       return ListTile(
-                        leading: isCurrent
-                            ? const Icon(
-                                Icons.graphic_eq_rounded,
-                                color: Colors.purpleAccent,
-                              )
-                            : Text('${index + 1}'),
+                        selected: isCurrent,
+                        selectedTileColor: colorScheme.primaryContainer,
+                        selectedColor: colorScheme.onPrimaryContainer,
+                        leading: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            fontWeight: isCurrent
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                        ),
                         title: Text(
                           track.title,
                           style: TextStyle(

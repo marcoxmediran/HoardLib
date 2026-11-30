@@ -114,6 +114,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Playing Queue (1 tracks)'), findsOneWidget);
+      expect(find.byIcon(Icons.graphic_eq_rounded), findsNothing);
+      expect(find.text('1'), findsOneWidget);
+      final currentTile = tester.widget<ListTile>(find.byType(ListTile).first);
+      expect(currentTile.selected, isTrue);
     },
   );
 }
