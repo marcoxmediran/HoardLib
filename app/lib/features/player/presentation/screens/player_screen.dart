@@ -10,7 +10,10 @@ import 'package:just_audio/just_audio.dart';
 
 /// Full-screen modal audio player with seek bar, playback controls, and queue sheet.
 class PlayerScreen extends ConsumerWidget {
-  const PlayerScreen({super.key});
+  const PlayerScreen({super.key, this.onClose});
+
+  /// Optional callback invoked when closing the player; defaults to popping the route.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,7 +50,7 @@ class PlayerScreen extends ConsumerWidget {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
-          onPressed: () => Navigator.pop(context),
+          onPressed: onClose ?? () => Navigator.pop(context),
         ),
         title: Column(
           children: [

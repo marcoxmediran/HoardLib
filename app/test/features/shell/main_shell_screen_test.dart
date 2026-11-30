@@ -3,10 +3,49 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/core/theme/app_theme.dart';
+import 'package:hoardlib/features/library/models/album.dart';
+import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
+import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
+import 'package:hoardlib/features/player/presentation/widgets/mini_player_dock.dart';
+import 'package:hoardlib/features/player/providers/audio_providers.dart';
+import 'package:hoardlib/features/player/services/audio_player_service.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:hoardlib/features/shell/presentation/main_shell_screen.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeAudioPlayerService implements AudioPlayerService {
+  _FakeAudioPlayerService(this._playlist);
+
+  final List<Track> _playlist;
+
+  @override
+  List<Track> get currentPlaylist => _playlist;
+
+  @override
+  Stream<PlayerState> get playerStateStream =>
+      Stream.value(PlayerState(false, ProcessingState.ready));
+
+  @override
+  Stream<Duration> get positionStream => Stream.value(Duration.zero);
+
+  @override
+  Stream<Duration?> get durationStream =>
+      Stream.value(const Duration(minutes: 3));
+
+  @override
+  Stream<int?> get currentIndexStream => Stream.value(0);
+
+  @override
+  Stream<bool> get shuffleModeEnabledStream => Stream.value(false);
+
+  @override
+  Stream<LoopMode> get loopModeStream => Stream.value(LoopMode.off);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   testWidgets('HoardLib MainShell navigation and tabs smoke test', (
@@ -56,4 +95,88 @@ void main() {
 
     expect(find.text('Backlog'), findsOneWidget);
   });
+
+  testWidgets(
+    'Swiping up on MiniPlayerDock opens PlayerScreen and swiping down closes it',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      const testTrack = Track(
+        id: 1,
+        title: 'Swipe Track',
+        trackNumber: 1,
+        fileSizeBytes: 5000000,
+        extension: 'flac',
+        streamUrl: '/tracks/1/stream',
+        artistName: 'Test Artist',
+      );
+      const testAlbum = Album(
+        id: 10,
+        title: 'Swipe Album',
+        year: 2024,
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '/albums/10/download',
+        artistName: 'Test Artist',
+        artistId: 2,
+        tracks: [testTrack],
+      );
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+            backlogAlbumsProvider.overrideWith((ref) => Future.value([])),
+            allAlbumsProvider.overrideWith((ref) => Future.value([])),
+            artistsProvider.overrideWith((ref) => Future.value([])),
+            serverStatusProvider.overrideWith((ref) => Future.value(true)),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme(),
+            darkTheme: AppTheme.darkTheme(),
+            home: const MainShellScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MiniPlayerDock), findsOneWidget);
+      expect(find.byType(PlayerScreen), findsNothing);
+
+      await tester.fling(
+        find.byType(MiniPlayerDock),
+        const Offset(0, -250),
+        800,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      expect(find.text('PLAYING FROM ALBUM'), findsOneWidget);
+
+      await tester.fling(find.byType(PlayerScreen), const Offset(0, 250), 800);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerScreen), findsNothing);
+
+      // Tapping MiniPlayerDock also opens PlayerScreen, and the down-arrow closes it.
+      await tester.tap(find.text('Swipe Track'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerScreen), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerScreen), findsNothing);
+    },
+  );
 }

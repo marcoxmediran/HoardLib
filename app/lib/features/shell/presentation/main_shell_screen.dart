@@ -4,6 +4,7 @@ import 'package:hoardlib/features/downloads/presentation/screens/downloads_scree
 import 'package:hoardlib/features/library/presentation/screens/backlog_screen.dart';
 import 'package:hoardlib/features/library/presentation/screens/library_screen.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
+import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
 import 'package:hoardlib/features/player/presentation/widgets/mini_player_dock.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/server_status_badge.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/settings_dialog.dart';
@@ -16,8 +17,11 @@ class MainShellScreen extends ConsumerStatefulWidget {
   ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends ConsumerState<MainShellScreen> {
+class _MainShellScreenState extends ConsumerState<MainShellScreen>
+    with SingleTickerProviderStateMixin {
   int _currentIndex = 0;
+  late final AnimationController _playerSheetController;
+  bool _isPlayerOpen = false;
 
   final List<Widget> _screens = const [
     DownloadsScreen(),
@@ -26,88 +30,211 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _playerSheetController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      reverseDuration: const Duration(milliseconds: 180),
+    )..addListener(_onPlayerSheetChanged);
+  }
+
+  void _onPlayerSheetChanged() {
+    final isOpen = _playerSheetController.value > 0.0;
+    if (isOpen != _isPlayerOpen) {
+      setState(() => _isPlayerOpen = isOpen);
+    }
+  }
+
+  @override
+  void dispose() {
+    _playerSheetController
+      ..removeListener(_onPlayerSheetChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _expandPlayer() {
+    _playerSheetController.animateTo(
+      1.0,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.fastOutSlowIn,
+    );
+  }
+
+  void _collapsePlayer() {
+    _playerSheetController.animateTo(
+      0.0,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.fastOutSlowIn,
+    );
+  }
+
+  void _handlePlayerDragUpdate(DragUpdateDetails details) {
+    final height = MediaQuery.sizeOf(context).height;
+    if (height <= 0) return;
+    _playerSheetController.value =
+        (_playerSheetController.value - details.delta.dy / height).clamp(
+          0.0,
+          1.0,
+        );
+  }
+
+  void _handlePlayerDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0.0;
+    final height = MediaQuery.sizeOf(context).height;
+    final normalizedVelocity = height > 0 ? -velocity / height : 0.0;
+
+    if (velocity < -300) {
+      _playerSheetController.fling(
+        velocity: normalizedVelocity.clamp(2.0, 6.0),
+      );
+    } else if (velocity > 300) {
+      _playerSheetController.fling(
+        velocity: normalizedVelocity.clamp(-6.0, -2.0),
+      );
+    } else if (_playerSheetController.value >= 0.35) {
+      _expandPlayer();
+    } else {
+      _collapsePlayer();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final backlogAsync = ref.watch(backlogAlbumsProvider);
     final backlogCount = backlogAsync.valueOrNull?.length;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.music_note_rounded, color: Colors.greenAccent),
-            SizedBox(width: 8),
-            Text(
-              'HoardLib',
-              style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.5),
-            ),
-          ],
-        ),
-        actions: [
-          const ServerStatusBadge(),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh Library',
-            onPressed: () {
-              ref.read(libraryNotifierProvider.notifier).refreshLibrary();
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_rounded),
-            tooltip: 'Settings',
-            onPressed: () => SettingsDialog.show(context),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: IndexedStack(index: _currentIndex, children: _screens),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        bottom: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const MiniPlayerDock(),
-            NavigationBar(
-              selectedIndex: _currentIndex,
-              onDestinationSelected: (index) {
-                setState(() => _currentIndex = index);
-              },
-              destinations: [
-                const NavigationDestination(
-                  icon: Icon(Icons.offline_pin_outlined),
-                  selectedIcon: Icon(Icons.offline_pin_rounded),
-                  label: 'Offline',
-                ),
-                NavigationDestination(
-                  icon: Badge(
-                    isLabelVisible: backlogCount != null && backlogCount > 0,
-                    label: Text(
-                      backlogCount != null && backlogCount > 99
-                          ? '99+'
-                          : '${backlogCount ?? 0}',
+    return PopScope(
+      canPop: !_isPlayerOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isPlayerOpen) {
+          _collapsePlayer();
+        }
+      },
+      child: Stack(
+        children: [
+          Scaffold(
+            appBar: AppBar(
+              title: const Row(
+                children: [
+                  Icon(Icons.music_note_rounded, color: Colors.greenAccent),
+                  SizedBox(width: 8),
+                  Text(
+                    'HoardLib',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
                     ),
-                    child: const Icon(Icons.playlist_play_rounded),
                   ),
-                  selectedIcon: Badge(
-                    isLabelVisible: backlogCount != null && backlogCount > 0,
-                    label: Text(
-                      backlogCount != null && backlogCount > 99
-                          ? '99+'
-                          : '${backlogCount ?? 0}',
-                    ),
-                    child: const Icon(Icons.playlist_play_rounded),
-                  ),
-                  label: 'Backlog',
+                ],
+              ),
+              actions: [
+                const ServerStatusBadge(),
+                IconButton(
+                  icon: const Icon(Icons.refresh_rounded),
+                  tooltip: 'Refresh Library',
+                  onPressed: () {
+                    ref.read(libraryNotifierProvider.notifier).refreshLibrary();
+                  },
                 ),
-                const NavigationDestination(
-                  icon: Icon(Icons.library_music_outlined),
-                  selectedIcon: Icon(Icons.library_music_rounded),
-                  label: 'Library',
+                IconButton(
+                  icon: const Icon(Icons.settings_rounded),
+                  tooltip: 'Settings',
+                  onPressed: () => SettingsDialog.show(context),
                 ),
+                const SizedBox(width: 4),
               ],
             ),
-          ],
-        ),
+            body: IndexedStack(index: _currentIndex, children: _screens),
+            bottomNavigationBar: SafeArea(
+              top: false,
+              bottom: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MiniPlayerDock(
+                    onTap: _expandPlayer,
+                    onVerticalDragUpdate: _handlePlayerDragUpdate,
+                    onVerticalDragEnd: _handlePlayerDragEnd,
+                  ),
+                  NavigationBar(
+                    selectedIndex: _currentIndex,
+                    onDestinationSelected: (index) {
+                      setState(() => _currentIndex = index);
+                    },
+                    destinations: [
+                      const NavigationDestination(
+                        icon: Icon(Icons.offline_pin_outlined),
+                        selectedIcon: Icon(Icons.offline_pin_rounded),
+                        label: 'Offline',
+                      ),
+                      NavigationDestination(
+                        icon: Badge(
+                          isLabelVisible:
+                              backlogCount != null && backlogCount > 0,
+                          label: Text(
+                            backlogCount != null && backlogCount > 99
+                                ? '99+'
+                                : '${backlogCount ?? 0}',
+                          ),
+                          child: const Icon(Icons.playlist_play_rounded),
+                        ),
+                        selectedIcon: Badge(
+                          isLabelVisible:
+                              backlogCount != null && backlogCount > 0,
+                          label: Text(
+                            backlogCount != null && backlogCount > 99
+                                ? '99+'
+                                : '${backlogCount ?? 0}',
+                          ),
+                          child: const Icon(Icons.playlist_play_rounded),
+                        ),
+                        label: 'Backlog',
+                      ),
+                      const NavigationDestination(
+                        icon: Icon(Icons.library_music_outlined),
+                        selectedIcon: Icon(Icons.library_music_rounded),
+                        label: 'Library',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedBuilder(
+            animation: _playerSheetController,
+            builder: (context, child) {
+              if (_playerSheetController.value == 0.0) {
+                return const SizedBox.shrink();
+              }
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ColoredBox(
+                        color: Colors.black.withValues(
+                          alpha: 0.4 * _playerSheetController.value,
+                        ),
+                      ),
+                    ),
+                  ),
+                  FractionalTranslation(
+                    translation: Offset(0, 1.0 - _playerSheetController.value),
+                    child: child,
+                  ),
+                ],
+              );
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onVerticalDragUpdate: _handlePlayerDragUpdate,
+              onVerticalDragEnd: _handlePlayerDragEnd,
+              child: PlayerScreen(onClose: _collapsePlayer),
+            ),
+          ),
+        ],
       ),
     );
   }
