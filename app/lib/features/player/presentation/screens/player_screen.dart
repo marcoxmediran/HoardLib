@@ -4,7 +4,6 @@ import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
-import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:just_audio/just_audio.dart';
@@ -68,83 +67,49 @@ class PlayerScreen extends ConsumerWidget {
           ],
         ),
         centerTitle: true,
-        actions: [
-          if (currentAlbum != null)
-            IconButton(
-              icon: Icon(
-                currentAlbum.listened
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                color: currentAlbum.listened ? Colors.green : null,
-              ),
-              tooltip: currentAlbum.listened
-                  ? 'Mark as Unlistened'
-                  : 'Mark as Listened',
-              onPressed: () async {
-                final updated = await ref
-                    .read(libraryNotifierProvider.notifier)
-                    .toggleListened(currentAlbum.id);
-                if (updated != null) {
-                  ref.read(currentAlbumProvider.notifier).setAlbum(updated);
-                }
-              },
-            ),
-          IconButton(
-            icon: const Icon(Icons.queue_music_rounded),
-            tooltip: 'Queue',
-            onPressed: () {
-              _showQueueBottomSheet(
-                context,
-                ref,
-                playlist,
-                currentIndex,
-                currentAlbum,
-              );
-            },
-          ),
-        ],
       ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           child: Column(
             children: [
-              const Spacer(flex: 1),
-              Center(
-                child: Hero(
-                  tag: 'current_playing_art',
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      maxHeight: 320,
-                      maxWidth: 320,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.25),
-                          blurRadius: 20,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: AlbumCoverImage(
-                          localCoverPath: currentAlbum?.localCoverPath,
-                          hasCover: currentAlbum?.hasCover ?? false,
-                          resolvedCoverUrl: resolvedCoverUrl,
-                          fallbackIcon: Icons.music_note_rounded,
-                          fallbackIconSize: 80,
+              Expanded(
+                child: Center(
+                  child: Hero(
+                    tag: 'current_playing_art',
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        maxHeight: 320,
+                        maxWidth: 320,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.25),
+                            blurRadius: 20,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: AlbumCoverImage(
+                            localCoverPath: currentAlbum?.localCoverPath,
+                            hasCover: currentAlbum?.hasCover ?? false,
+                            resolvedCoverUrl: resolvedCoverUrl,
+                            fallbackIcon: Icons.music_note_rounded,
+                            fallbackIconSize: 80,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-              const Spacer(flex: 2),
+              const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Align(
@@ -325,7 +290,30 @@ class PlayerScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const Spacer(flex: 2),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  TextButton.icon(
+                    onPressed: () {
+                      _showQueueBottomSheet(
+                        context,
+                        ref,
+                        playlist,
+                        currentIndex,
+                        currentAlbum,
+                      );
+                    },
+                    icon: const Icon(Icons.queue_music_rounded),
+                    label: Text(
+                      playlist.isNotEmpty
+                          ? 'Queue (${playlist.length})'
+                          : 'Queue',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
             ],
           ),
         ),
