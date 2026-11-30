@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/core/widgets/server_unreachable_view.dart';
 import 'package:hoardlib/features/library/presentation/screens/artist_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
@@ -223,26 +224,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 loading: () => const SliverFillRemaining(
                   child: Center(child: CircularProgressIndicator()),
                 ),
-                error: (err, _) => SliverFillRemaining(
+                error: (_, _) => SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.error_outline_rounded,
-                          size: 48,
-                          color: Colors.redAccent,
-                        ),
-                        const SizedBox(height: 12),
-                        Text('Error loading library: $err'),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          onPressed: () => ref.invalidate(allAlbumsProvider),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
+                  child: ServerUnreachableView(
+                    onRetry: () => ref.invalidate(allAlbumsProvider),
                   ),
                 ),
               )
@@ -309,26 +294,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 loading: () => const SliverFillRemaining(
                   child: Center(child: CircularProgressIndicator()),
                 ),
-                error: (err, _) => SliverFillRemaining(
+                error: (_, _) => SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.error_outline_rounded,
-                          size: 48,
-                          color: Colors.redAccent,
-                        ),
-                        const SizedBox(height: 12),
-                        Text('Error loading artists: $err'),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          onPressed: () => ref.invalidate(artistsProvider),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
+                  child: ServerUnreachableView(
+                    onRetry: () => ref.invalidate(artistsProvider),
                   ),
                 ),
               ),
