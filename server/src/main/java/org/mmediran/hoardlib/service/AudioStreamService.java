@@ -11,7 +11,6 @@ import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,7 +18,6 @@ import java.util.Optional;
 public class AudioStreamService {
 
     private static final Logger log = LoggerFactory.getLogger(AudioStreamService.class);
-    private static final long CHUNK_SIZE = 1024 * 1024; // 1MB buffer chunk
 
     private final TrackRepository trackRepository;
 
@@ -57,7 +55,12 @@ public class AudioStreamService {
         HttpRange range = ranges.get(0);
         long start = range.getRangeStart(contentLength);
         long end = range.getRangeEnd(contentLength);
-        long rangeLength = Math.min(CHUNK_SIZE, end - start + 1);
+        if (start >= contentLength || end < start) {
+            return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    .header(HttpHeaders.CONTENT_RANGE, "bytes */" + contentLength)
+                    .build();
+        }
+        long rangeLength = end - start + 1;
 
         ResourceRegion region = new ResourceRegion(resource, start, rangeLength);
 

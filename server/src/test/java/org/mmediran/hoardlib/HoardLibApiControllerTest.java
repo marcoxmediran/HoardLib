@@ -209,6 +209,19 @@ class HoardLibApiControllerTest {
                 .andExpect(status().isPartialContent())
                 .andExpect(header().string(HttpHeaders.ACCEPT_RANGES, "bytes"))
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "audio/mpeg"));
+
+        // Open-ended range stream larger than 1MB should return the full remaining bytes
+        byte[] largeAudio = new byte[1536 * 1024]; // 1.5 MB
+        Files.write(audioFile, largeAudio);
+        int offset = 1024;
+        MvcResult openRangeResult = mockMvc.perform(get("/api/tracks/" + track1.getId() + "/stream")
+                        .header(HttpHeaders.RANGE, "bytes=" + offset + "-"))
+                .andExpect(status().isPartialContent())
+                .andExpect(header().string(HttpHeaders.ACCEPT_RANGES, "bytes"))
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "audio/mpeg"))
+                .andReturn();
+        assertThat(openRangeResult.getResponse().getContentAsByteArray())
+                .hasSize(largeAudio.length - offset);
     }
 
     @Test
