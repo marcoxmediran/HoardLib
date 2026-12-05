@@ -48,7 +48,7 @@ class HoardLibMediaService : MediaSessionService() {
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink {
                 return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
             }
@@ -80,9 +80,9 @@ class HoardLibMediaService : MediaSessionService() {
                 eventTime: AnalyticsListener.EventTime,
                 audioTrackConfig: AudioSink.AudioTrackConfig,
             ) {
-                outputMonitor.updateAudioFormat(
+                outputMonitor.updateAudioFormatFallback(
                     sampleRateHz = audioTrackConfig.sampleRate,
-                    pcmEncoding = audioTrackConfig.encoding,
+                    pcmEncoding = null,
                 )
             }
         })

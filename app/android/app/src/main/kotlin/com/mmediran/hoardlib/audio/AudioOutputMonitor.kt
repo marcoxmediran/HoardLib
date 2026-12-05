@@ -44,13 +44,24 @@ class AudioOutputMonitor(
     }
 
     fun updateAudioFormat(sampleRateHz: Int?, pcmEncoding: Int?) {
-        if (sampleRateHz != null && sampleRateHz > 0) {
-            this.sampleRateHz = sampleRateHz
-        }
-        if (pcmEncoding != null && pcmEncoding != C.ENCODING_INVALID) {
-            this.pcmEncoding = pcmEncoding
-        }
+        this.sampleRateHz = sampleRateHz?.takeIf { it > 0 }
+        this.pcmEncoding = pcmEncoding?.takeIf { it != C.ENCODING_INVALID }
         notifyStatus()
+    }
+
+    fun updateAudioFormatFallback(sampleRateHz: Int?, pcmEncoding: Int?) {
+        var changed = false
+        if (this.sampleRateHz == null && sampleRateHz != null && sampleRateHz > 0) {
+            this.sampleRateHz = sampleRateHz
+            changed = true
+        }
+        if (this.pcmEncoding == null && pcmEncoding != null && pcmEncoding != C.ENCODING_INVALID) {
+            this.pcmEncoding = pcmEncoding
+            changed = true
+        }
+        if (changed) {
+            notifyStatus()
+        }
     }
 
     fun currentStatusBundle(): Bundle {
