@@ -15,7 +15,7 @@ A self-hosted music streaming and backlog tracker for my local music library, bu
 - **Backlog tracking**: Filter by listened/unlistened albums and mark albums as listened.
 - **Audio streaming**: Streams MP3, FLAC, M4A/AAC, OGG, OPUS, and WAV with HTTP Range seeking.
 - **Offline downloads**: Streams albums as uncompressed ZIPs and extracts them on-device for offline playback.
-- **Background playback**: Lock-screen media controls and notifications via `just_audio` and `just_audio_background`.
+- **Background playback**: Lock-screen media controls, notifications, and live audio output details (USB DAC detection, sample rate, and bit depth) via a native Android Media3 (`ExoPlayer` + `MediaSessionService`) engine.
 - **Library indexing**: Scans artist folders, album release years/dates, track numbers, and local cover art.
 - **Configurable server**: Switch between localhost, Android emulator (`10.0.2.2:8080`), or LAN server URLs in-app.
 
@@ -24,7 +24,7 @@ A self-hosted music streaming and backlog tracker for my local music library, bu
 | Layer | Stack |
 |---|---|
 | **Backend (`/server`)** | Java 21, Spring Boot 4, Spring Data JPA, Hibernate, SQLite |
-| **Mobile (`/app`)** | Flutter (Dart 3), Riverpod, `just_audio`, Dio, `archive` |
+| **Mobile (`/app`)** | Flutter (Dart 3), Riverpod, Android Media3 (`ExoPlayer` / `MediaSession`), Dio, `archive` |
 
 ## Expected Music Library Structure
 
