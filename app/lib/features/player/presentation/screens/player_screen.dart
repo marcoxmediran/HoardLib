@@ -6,10 +6,10 @@ import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
+import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/widgets/lyrics_view.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
-import 'package:just_audio/just_audio.dart';
 
 enum _PlayerSheetTab { queue, lyrics }
 
@@ -180,6 +180,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final positionAsync = ref.watch(playerPositionStreamProvider);
     final durationAsync = ref.watch(playerDurationStreamProvider);
     final currentIndexAsync = ref.watch(playerIndexStreamProvider);
+    final outputStatus =
+        ref.watch(audioOutputStatusStreamProvider).valueOrNull ??
+        audioPlayerService.currentAudioOutputStatus;
     final lyrics = ref.watch(currentTrackLyricsProvider).valueOrNull;
     final hasLyrics = lyrics != null;
     final effectiveTab = hasLyrics ? _activeSheetTab : _PlayerSheetTab.queue;
@@ -316,6 +319,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
+                            if (outputStatus.isUsbConnected ||
+                                outputStatus.formatLabel != null) ...[
+                              const SizedBox(height: 8),
+                              _AudioOutputBadge(status: outputStatus),
+                            ],
                           ],
                         ),
                       ),
@@ -735,6 +743,63 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _AudioOutputBadge extends StatelessWidget {
+  const _AudioOutputBadge({required this.status});
+
+  final AudioOutputStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isUsb = status.isUsbConnected;
+    final format = status.formatLabel;
+    final label = switch ((isUsb, format)) {
+      (true, final fmt?) => 'USB DAC • $fmt',
+      (true, null) => 'USB DAC',
+      (false, final fmt?) => fmt,
+      (false, null) => '',
+    };
+    if (label.isEmpty) return const SizedBox.shrink();
+
+    final accentColor = isUsb
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: isUsb
+            ? theme.colorScheme.primaryContainer.withValues(alpha: 0.45)
+            : theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isUsb ? Icons.usb_rounded : Icons.graphic_eq_rounded,
+            size: 14,
+            color: accentColor,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: accentColor,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

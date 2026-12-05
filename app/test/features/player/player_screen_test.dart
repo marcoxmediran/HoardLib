@@ -5,25 +5,38 @@ import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
+import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
-import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAudioPlayerService implements AudioPlayerService {
-  _FakeAudioPlayerService(this._playlist, {this.position = Duration.zero});
+  _FakeAudioPlayerService(
+    this._playlist, {
+    this.position = Duration.zero,
+    this.outputStatus = const AudioOutputStatus(),
+  });
 
   final List<Track> _playlist;
   final Duration position;
+  final AudioOutputStatus outputStatus;
   Duration? lastSeekPosition;
 
   @override
   List<Track> get currentPlaylist => _playlist;
 
   @override
-  Stream<PlayerState> get playerStateStream =>
-      Stream.value(PlayerState(false, ProcessingState.ready));
+  AudioOutputStatus get currentAudioOutputStatus => outputStatus;
+
+  @override
+  Stream<PlayerState> get playerStateStream => Stream.value(
+    const PlayerState(playing: false, processingState: ProcessingState.ready),
+  );
+
+  @override
+  Stream<AudioOutputStatus> get audioOutputStatusStream =>
+      Stream.value(outputStatus);
 
   @override
   Stream<Duration> get positionStream => Stream.value(position);
@@ -295,5 +308,39 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Plain verse one\nPlain chorus line'), findsOneWidget);
+  });
+
+  testWidgets('PlayerScreen shows USB DAC audio details badge when connected', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storageService = StorageService(prefs);
+    final fakeAudioService = _FakeAudioPlayerService(
+      [testTrack],
+      outputStatus: const AudioOutputStatus(
+        isUsbConnected: true,
+        deviceName: 'USB DAC',
+        sampleRateHz: 96000,
+        bitDepth: 24,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+          currentAlbumProvider.overrideWith(
+            (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+          ),
+        ],
+        child: const MaterialApp(home: PlayerScreen()),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('USB DAC • 96 kHz / 24-bit'), findsOneWidget);
   });
 }

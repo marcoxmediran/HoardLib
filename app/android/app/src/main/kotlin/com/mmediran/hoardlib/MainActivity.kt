@@ -1,5 +1,287 @@
 package com.mmediran.hoardlib
 
-import com.ryanheise.audioservice.AudioServiceActivity
+import android.content.ComponentName
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import com.mmediran.hoardlib.audio.AudioOutputMonitor
+import com.mmediran.hoardlib.audio.HoardLibMediaService
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : AudioServiceActivity()
+class MainActivity : FlutterActivity() {
+
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var mediaController: MediaController? = null
+    private var eventSink: EventChannel.EventSink? = null
+
+    private val positionHandler = Handler(Looper.getMainLooper())
+    private val positionRunnable = object : Runnable {
+        override fun run() {
+            emitPlayerState()
+            if (mediaController?.isPlaying == true) {
+                positionHandler.postDelayed(this, POSITION_UPDATE_MS)
+            }
+        }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            emitPlayerState()
+            if (isPlaying) {
+                positionHandler.removeCallbacks(positionRunnable)
+                positionHandler.post(positionRunnable)
+            } else {
+                positionHandler.removeCallbacks(positionRunnable)
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            emitPlayerState()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            emitPlayerState()
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            emitPlayerState()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            emitPlayerState()
+        }
+    }
+
+    private val controllerListener = object : MediaController.Listener {
+        override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+            emitAudioOutputStatus(extras)
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                handleMethodCall(call, result)
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    eventSink = events
+                    emitPlayerState()
+                    mediaController?.sendCustomCommand(
+                        SessionCommand(HoardLibMediaService.CMD_GET_AUDIO_OUTPUT_STATUS, Bundle.EMPTY),
+                        Bundle.EMPTY,
+                    )
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    eventSink = null
+                }
+            })
+
+        connectMediaController()
+    }
+
+    override fun onDestroy() {
+        positionHandler.removeCallbacks(positionRunnable)
+        mediaController?.removeListener(playerListener)
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaController = null
+        controllerFuture = null
+        super.onDestroy()
+    }
+
+    private fun connectMediaController() {
+        val sessionToken = SessionToken(this, ComponentName(this, HoardLibMediaService::class.java))
+        val future = MediaController.Builder(this, sessionToken)
+            .setListener(controllerListener)
+            .buildAsync()
+        controllerFuture = future
+        future.addListener(
+            {
+                try {
+                    val controller = future.get()
+                    mediaController = controller
+                    controller.addListener(playerListener)
+                    emitPlayerState()
+                    controller.sendCustomCommand(
+                        SessionCommand(HoardLibMediaService.CMD_GET_AUDIO_OUTPUT_STATUS, Bundle.EMPTY),
+                        Bundle.EMPTY,
+                    )
+                } catch (_: Exception) {
+                    // Ignore connection failure if activity is tearing down.
+                }
+            },
+            ContextCompat.getMainExecutor(this),
+        )
+    }
+
+    private fun handleMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        val controller = mediaController
+        if (controller == null) {
+            result.error("NO_CONTROLLER", "MediaController is not connected yet", null)
+            return
+        }
+
+        when (call.method) {
+            "setPlaylist" -> {
+                val items = call.argument<List<Map<String, Any?>>>("items").orEmpty()
+                val initialIndex = call.argument<Int>("initialIndex") ?: 0
+                val initialPositionMs = (call.argument<Number>("initialPositionMs") ?: 0).toLong()
+
+                val mediaItems = items.map { item ->
+                    val uri = item["uri"] as String
+                    val id = item["id"] as? String ?: uri
+                    val title = item["title"] as? String ?: ""
+                    val artist = item["artist"] as? String ?: ""
+                    val album = item["album"] as? String ?: ""
+                    val artUri = (item["artUri"] as? String)?.let { Uri.parse(it) }
+
+                    val metadata = MediaMetadata.Builder()
+                        .setTitle(title)
+                        .setArtist(artist)
+                        .setAlbumTitle(album)
+                        .apply {
+                            if (artUri != null) setArtworkUri(artUri)
+                        }
+                        .build()
+
+                    MediaItem.Builder()
+                        .setMediaId(id)
+                        .setUri(Uri.parse(uri))
+                        .setMediaMetadata(metadata)
+                        .build()
+                }
+
+                controller.setMediaItems(mediaItems, initialIndex, initialPositionMs)
+                controller.prepare()
+                controller.play()
+                result.success(null)
+            }
+            "play" -> {
+                controller.play()
+                result.success(null)
+            }
+            "pause" -> {
+                controller.pause()
+                result.success(null)
+            }
+            "stop" -> {
+                controller.stop()
+                result.success(null)
+            }
+            "seek" -> {
+                val positionMs = (call.argument<Number>("positionMs") ?: 0).toLong()
+                val index = call.argument<Int>("index")
+                if (index != null) {
+                    controller.seekTo(index, positionMs)
+                } else {
+                    controller.seekTo(positionMs)
+                }
+                emitPlayerState()
+                result.success(null)
+            }
+            "seekToNext" -> {
+                controller.seekToNextMediaItem()
+                result.success(null)
+            }
+            "seekToPrevious" -> {
+                controller.seekToPreviousMediaItem()
+                result.success(null)
+            }
+            "setLoopMode" -> {
+                val mode = call.argument<String>("mode") ?: "off"
+                controller.repeatMode = when (mode) {
+                    "one" -> Player.REPEAT_MODE_ONE
+                    "all" -> Player.REPEAT_MODE_ALL
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                result.success(null)
+            }
+            "setShuffleModeEnabled" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                controller.shuffleModeEnabled = enabled
+                result.success(null)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun emitPlayerState() {
+        val controller = mediaController ?: return
+        val sink = eventSink ?: return
+
+        val processingState = when (controller.playbackState) {
+            Player.STATE_IDLE -> "idle"
+            Player.STATE_BUFFERING -> "buffering"
+            Player.STATE_READY -> "ready"
+            Player.STATE_ENDED -> "completed"
+            else -> "idle"
+        }
+
+        val loopMode = when (controller.repeatMode) {
+            Player.REPEAT_MODE_ONE -> "one"
+            Player.REPEAT_MODE_ALL -> "all"
+            else -> "off"
+        }
+
+        val durationMs = controller.duration.takeIf { it > 0 && it != androidx.media3.common.C.TIME_UNSET }
+
+        sink.success(
+            mapOf(
+                "type" to "state",
+                "playing" to controller.isPlaying,
+                "processingState" to processingState,
+                "positionMs" to controller.currentPosition.coerceAtLeast(0L),
+                "bufferedPositionMs" to controller.bufferedPosition.coerceAtLeast(0L),
+                "durationMs" to durationMs,
+                "currentIndex" to controller.currentMediaItemIndex.takeIf { it >= 0 },
+                "shuffleModeEnabled" to controller.shuffleModeEnabled,
+                "loopMode" to loopMode,
+            ),
+        )
+    }
+
+    private fun emitAudioOutputStatus(extras: Bundle) {
+        val sink = eventSink ?: return
+        sink.success(
+            mapOf(
+                "type" to "audioOutputStatus",
+                "isUsbConnected" to extras.getBoolean(AudioOutputMonitor.KEY_USB_CONNECTED, false),
+                "deviceName" to extras.getString(AudioOutputMonitor.KEY_DEVICE_NAME),
+                "sampleRateHz" to if (extras.containsKey(AudioOutputMonitor.KEY_SAMPLE_RATE_HZ)) {
+                    extras.getInt(AudioOutputMonitor.KEY_SAMPLE_RATE_HZ)
+                } else {
+                    null
+                },
+                "bitDepth" to if (extras.containsKey(AudioOutputMonitor.KEY_BIT_DEPTH)) {
+                    extras.getInt(AudioOutputMonitor.KEY_BIT_DEPTH)
+                } else {
+                    null
+                },
+            ),
+        )
+    }
+
+    companion object {
+        private const val METHOD_CHANNEL = "com.mmediran.hoardlib/audio"
+        private const val EVENT_CHANNEL = "com.mmediran.hoardlib/audio_events"
+        private const val POSITION_UPDATE_MS = 250L
+    }
+}

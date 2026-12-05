@@ -1,0 +1,157 @@
+package com.mmediran.hoardlib.audio
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.mmediran.hoardlib.MainActivity
+
+/**
+ * Background Media3 service hosting [ExoPlayer], [MediaSession], and
+ * audio output metadata reporting.
+ */
+@OptIn(UnstableApi::class)
+class HoardLibMediaService : MediaSessionService() {
+
+    private var player: ExoPlayer? = null
+    private var mediaSession: MediaSession? = null
+    private lateinit var outputMonitor: AudioOutputMonitor
+
+    override fun onCreate() {
+        super.onCreate()
+
+        outputMonitor = AudioOutputMonitor(this) { statusBundle ->
+            mediaSession?.setSessionExtras(statusBundle)
+        }
+        outputMonitor.start()
+
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+            }
+        }
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+        val exoPlayer = ExoPlayer.Builder(this, renderersFactory)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+
+        exoPlayer.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+            ) {
+                outputMonitor.updateAudioFormat(
+                    sampleRateHz = format.sampleRate.takeIf { it != Format.NO_VALUE },
+                    pcmEncoding = format.pcmEncoding.takeIf { it != Format.NO_VALUE },
+                )
+            }
+
+            override fun onAudioTrackInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                audioTrackConfig: AudioSink.AudioTrackConfig,
+            ) {
+                outputMonitor.updateAudioFormat(
+                    sampleRateHz = audioTrackConfig.sampleRate,
+                    pcmEncoding = audioTrackConfig.encoding,
+                )
+            }
+        })
+
+        val launchIntent = Intent(this, MainActivity::class.java)
+        val sessionActivityPendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        val session = MediaSession.Builder(this, exoPlayer)
+            .setSessionActivity(sessionActivityPendingIntent)
+            .setCallback(SessionCallback())
+            .build()
+
+        session.setSessionExtras(outputMonitor.currentStatusBundle())
+
+        player = exoPlayer
+        mediaSession = session
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        return mediaSession
+    }
+
+    override fun onDestroy() {
+        outputMonitor.stop()
+        mediaSession?.run {
+            player.release()
+            release()
+        }
+        mediaSession = null
+        player = null
+        super.onDestroy()
+    }
+
+    private inner class SessionCallback : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(SessionCommand(CMD_GET_AUDIO_OUTPUT_STATUS, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            return when (customCommand.customAction) {
+                CMD_GET_AUDIO_OUTPUT_STATUS -> {
+                    val status = outputMonitor.currentStatusBundle()
+                    session.setSessionExtras(status)
+                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, status))
+                }
+                else -> super.onCustomCommand(session, controller, customCommand, args)
+            }
+        }
+    }
+
+    companion object {
+        const val CMD_GET_AUDIO_OUTPUT_STATUS = "com.mmediran.hoardlib.GET_AUDIO_OUTPUT_STATUS"
+    }
+}

@@ -1,43 +1,69 @@
+import 'dart:async';
 import 'dart:io';
 
-import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:hoardlib/core/network/api_client.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
-import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:hoardlib/features/player/models/player_models.dart';
 
-/// Wraps `just_audio` to manage album/track playback and audio session setup.
+/// Bridges Flutter playback controls to the native Android Media3 audio service.
 class AudioPlayerService {
   AudioPlayerService() {
-    _initSession();
+    _eventSubscription = _eventChannel.receiveBroadcastStream().listen(
+      _handleNativeEvent,
+      onError: (Object error) {
+        debugPrint('Audio event stream error: $error');
+      },
+    );
   }
 
-  final AudioPlayer _player = AudioPlayer();
+  static const MethodChannel _methodChannel = MethodChannel(
+    'com.mmediran.hoardlib/audio',
+  );
+  static const EventChannel _eventChannel = EventChannel(
+    'com.mmediran.hoardlib/audio_events',
+  );
+
+  StreamSubscription<dynamic>? _eventSubscription;
+
+  final _playerStateController = StreamController<PlayerState>.broadcast();
+  final _positionController = StreamController<Duration>.broadcast();
+  final _durationController = StreamController<Duration?>.broadcast();
+  final _bufferedPositionController = StreamController<Duration>.broadcast();
+  final _currentIndexController = StreamController<int?>.broadcast();
+  final _shuffleModeController = StreamController<bool>.broadcast();
+  final _loopModeController = StreamController<LoopMode>.broadcast();
+  final _audioOutputStatusController =
+      StreamController<AudioOutputStatus>.broadcast();
+
   Album? _currentAlbum;
   List<Track> _currentPlaylist = [];
+  int? _currentIndex;
+  PlayerState _lastPlayerState = const PlayerState(
+    playing: false,
+    processingState: ProcessingState.idle,
+  );
+  AudioOutputStatus _lastOutputStatus = const AudioOutputStatus();
 
-  Future<void> _initSession() async {
-    final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.music());
-  }
-
-  AudioPlayer get player => _player;
   Album? get currentAlbum => _currentAlbum;
   List<Track> get currentPlaylist => _currentPlaylist;
+  AudioOutputStatus get currentAudioOutputStatus => _lastOutputStatus;
 
-  Stream<PlayerState> get playerStateStream => _player.playerStateStream;
-  Stream<Duration> get positionStream => _player.positionStream;
-  Stream<Duration?> get durationStream => _player.durationStream;
-  Stream<Duration> get bufferedPositionStream => _player.bufferedPositionStream;
-  Stream<int?> get currentIndexStream => _player.currentIndexStream;
-  Stream<SequenceState?> get sequenceStateStream => _player.sequenceStateStream;
-  Stream<bool> get shuffleModeEnabledStream => _player.shuffleModeEnabledStream;
-  Stream<LoopMode> get loopModeStream => _player.loopModeStream;
+  Stream<PlayerState> get playerStateStream => _playerStateController.stream;
+  Stream<Duration> get positionStream => _positionController.stream;
+  Stream<Duration?> get durationStream => _durationController.stream;
+  Stream<Duration> get bufferedPositionStream =>
+      _bufferedPositionController.stream;
+  Stream<int?> get currentIndexStream => _currentIndexController.stream;
+  Stream<bool> get shuffleModeEnabledStream => _shuffleModeController.stream;
+  Stream<LoopMode> get loopModeStream => _loopModeController.stream;
+  Stream<AudioOutputStatus> get audioOutputStatusStream =>
+      _audioOutputStatusController.stream;
 
   Track? get currentTrack {
-    final index = _player.currentIndex;
+    final index = _currentIndex;
     if (index != null && index >= 0 && index < _currentPlaylist.length) {
       return _currentPlaylist[index];
     }
@@ -55,46 +81,37 @@ class AudioPlayerService {
     _currentAlbum = album;
     _currentPlaylist = List.from(album.tracks);
 
-    final audioSources = <AudioSource>[];
+    final artUri =
+        album.localCoverPath != null && File(album.localCoverPath!).existsSync()
+        ? Uri.file(album.localCoverPath!).toString()
+        : (album.hasCover ? apiClient.resolveUrl(album.coverUrl) : null);
 
-    for (final track in album.tracks) {
-      final mediaItem = MediaItem(
-        id: track.id.toString(),
-        album: album.title,
-        title: track.title,
-        artist: track.resolveArtistName(album.artistName),
-        artUri:
-            album.localCoverPath != null &&
-                File(album.localCoverPath!).existsSync()
-            ? Uri.file(album.localCoverPath!)
-            : (album.hasCover
-                  ? Uri.parse(apiClient.resolveUrl(album.coverUrl))
-                  : null),
-      );
+    final items = <Map<String, dynamic>>[
+      for (final track in album.tracks)
+        {
+          'id': track.id.toString(),
+          'title': track.title,
+          'artist': track.resolveArtistName(album.artistName),
+          'album': album.title,
+          'artUri': ?artUri,
+          'uri':
+              (track.localFilePath != null &&
+                  File(track.localFilePath!).existsSync())
+              ? Uri.file(track.localFilePath!).toString()
+              : apiClient.resolveUrl(track.streamUrl),
+        },
+    ];
 
-      if (track.localFilePath != null &&
-          File(track.localFilePath!).existsSync()) {
-        audioSources.add(
-          AudioSource.file(track.localFilePath!, tag: mediaItem),
-        );
-      } else {
-        final streamUrl = apiClient.resolveUrl(track.streamUrl);
-        audioSources.add(AudioSource.uri(Uri.parse(streamUrl), tag: mediaItem));
-      }
-    }
-
-    final playlist = ConcatenatingAudioSource(
-      children: audioSources,
-      useLazyPreparation: true,
-    );
+    final clampedIndex = initialIndex.clamp(0, items.length - 1);
+    _currentIndex = clampedIndex;
+    _currentIndexController.add(clampedIndex);
 
     try {
-      await _player.setAudioSource(
-        playlist,
-        initialIndex: initialIndex.clamp(0, audioSources.length - 1),
-        initialPosition: Duration.zero,
-      );
-      await _player.play();
+      await _methodChannel.invokeMethod<void>('setPlaylist', {
+        'items': items,
+        'initialIndex': clampedIndex,
+        'initialPositionMs': 0,
+      });
     } catch (e) {
       debugPrint('Error playing album: $e');
     }
@@ -114,18 +131,97 @@ class AudioPlayerService {
     );
   }
 
-  Future<void> play() => _player.play();
-  Future<void> pause() => _player.pause();
-  Future<void> stop() => _player.stop();
+  Future<void> play() => _invoke('play');
+  Future<void> pause() => _invoke('pause');
+  Future<void> stop() => _invoke('stop');
+
   Future<void> seek(Duration position, {int? index}) =>
-      _player.seek(position, index: index);
-  Future<void> seekToNext() => _player.seekToNext();
-  Future<void> seekToPrevious() => _player.seekToPrevious();
-  Future<void> setLoopMode(LoopMode loopMode) => _player.setLoopMode(loopMode);
+      _invoke('seek', {'positionMs': position.inMilliseconds, 'index': ?index});
+
+  Future<void> seekToNext() => _invoke('seekToNext');
+  Future<void> seekToPrevious() => _invoke('seekToPrevious');
+
+  Future<void> setLoopMode(LoopMode loopMode) =>
+      _invoke('setLoopMode', {'mode': loopMode.name});
+
   Future<void> setShuffleModeEnabled(bool enabled) =>
-      _player.setShuffleModeEnabled(enabled);
+      _invoke('setShuffleModeEnabled', {'enabled': enabled});
+
+  Future<void> _invoke(String method, [Map<String, dynamic>? args]) async {
+    try {
+      await _methodChannel.invokeMethod<void>(method, args);
+    } catch (e) {
+      debugPrint('AudioPlayerService.$method failed: $e');
+    }
+  }
+
+  void _handleNativeEvent(dynamic rawEvent) {
+    if (rawEvent is! Map) return;
+    final type = rawEvent['type'] as String?;
+    if (type == 'audioOutputStatus') {
+      final status = AudioOutputStatus.fromMap(rawEvent);
+      if (status != _lastOutputStatus) {
+        _lastOutputStatus = status;
+        _audioOutputStatusController.add(status);
+      }
+      return;
+    }
+    if (type != 'state') return;
+
+    final playing = rawEvent['playing'] as bool? ?? false;
+    final processingState = switch (rawEvent['processingState'] as String?) {
+      'loading' => ProcessingState.loading,
+      'buffering' => ProcessingState.buffering,
+      'ready' => ProcessingState.ready,
+      'completed' => ProcessingState.completed,
+      _ => ProcessingState.idle,
+    };
+    final nextState = PlayerState(
+      playing: playing,
+      processingState: processingState,
+    );
+    if (nextState != _lastPlayerState) {
+      _lastPlayerState = nextState;
+      _playerStateController.add(nextState);
+    }
+
+    final positionMs = (rawEvent['positionMs'] as num?)?.toInt() ?? 0;
+    _positionController.add(Duration(milliseconds: positionMs));
+
+    final bufferedMs = (rawEvent['bufferedPositionMs'] as num?)?.toInt() ?? 0;
+    _bufferedPositionController.add(Duration(milliseconds: bufferedMs));
+
+    final durationMs = (rawEvent['durationMs'] as num?)?.toInt();
+    _durationController.add(
+      durationMs != null ? Duration(milliseconds: durationMs) : null,
+    );
+
+    final index = (rawEvent['currentIndex'] as num?)?.toInt();
+    if (index != _currentIndex) {
+      _currentIndex = index;
+      _currentIndexController.add(index);
+    }
+
+    final shuffle = rawEvent['shuffleModeEnabled'] as bool? ?? false;
+    _shuffleModeController.add(shuffle);
+
+    final loopMode = switch (rawEvent['loopMode'] as String?) {
+      'one' => LoopMode.one,
+      'all' => LoopMode.all,
+      _ => LoopMode.off,
+    };
+    _loopModeController.add(loopMode);
+  }
 
   void dispose() {
-    _player.dispose();
+    _eventSubscription?.cancel();
+    _playerStateController.close();
+    _positionController.close();
+    _durationController.close();
+    _bufferedPositionController.close();
+    _currentIndexController.close();
+    _shuffleModeController.close();
+    _loopModeController.close();
+    _audioOutputStatusController.close();
   }
 }

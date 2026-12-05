@@ -6,13 +6,13 @@ import 'package:hoardlib/core/theme/app_theme.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
+import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
 import 'package:hoardlib/features/player/presentation/widgets/mini_player_dock.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:hoardlib/features/shell/presentation/main_shell_screen.dart';
-import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAudioPlayerService implements AudioPlayerService {
@@ -24,8 +24,16 @@ class _FakeAudioPlayerService implements AudioPlayerService {
   List<Track> get currentPlaylist => _playlist;
 
   @override
-  Stream<PlayerState> get playerStateStream =>
-      Stream.value(PlayerState(false, ProcessingState.ready));
+  AudioOutputStatus get currentAudioOutputStatus => const AudioOutputStatus();
+
+  @override
+  Stream<PlayerState> get playerStateStream => Stream.value(
+    const PlayerState(playing: false, processingState: ProcessingState.ready),
+  );
+
+  @override
+  Stream<AudioOutputStatus> get audioOutputStatusStream =>
+      Stream.value(const AudioOutputStatus());
 
   @override
   Stream<Duration> get positionStream => Stream.value(Duration.zero);

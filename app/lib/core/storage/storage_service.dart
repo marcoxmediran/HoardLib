@@ -22,4 +22,10 @@ class StorageService(final SharedPreferences _prefs) {
   /// Persists a string [value] under [key].
   Future<bool> setString(String key, String value) =>
       _prefs.setString(key, value);
+
+  /// Reads a boolean value for [key], or `null` if not set.
+  bool? getBool(String key) => _prefs.getBool(key);
+
+  /// Persists a boolean [value] under [key].
+  Future<bool> setBool(String key, bool value) => _prefs.setBool(key, value);
 }

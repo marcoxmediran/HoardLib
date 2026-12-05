@@ -2,10 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
+import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
 import 'package:hoardlib/features/player/services/lyrics_service.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
-import 'package:just_audio/just_audio.dart';
 
 /// Provides the singleton [AudioPlayerService] and disposes it with the container.
 final audioPlayerServiceProvider = Provider<AudioPlayerService>((ref) {
@@ -50,6 +50,13 @@ final playerIndexStreamProvider = StreamProvider.autoDispose<int?>((ref) {
   final playerService = ref.watch(audioPlayerServiceProvider);
   return playerService.currentIndexStream;
 });
+
+/// Stream of the active audio output route and USB bit-perfect status.
+final audioOutputStatusStreamProvider =
+    StreamProvider.autoDispose<AudioOutputStatus>((ref) {
+      final playerService = ref.watch(audioPlayerServiceProvider);
+      return playerService.audioOutputStatusStream;
+    });
 
 /// Holds the currently loaded [Album].
 class CurrentAlbumNotifier extends StateNotifier<Album?> {
