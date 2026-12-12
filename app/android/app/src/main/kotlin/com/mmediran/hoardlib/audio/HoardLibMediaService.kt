@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -52,7 +53,7 @@ class HoardLibMediaService : MediaSessionService() {
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
             }
-        }
+        }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -87,6 +88,20 @@ class HoardLibMediaService : MediaSessionService() {
                     sampleRateHz = audioTrackConfig.sampleRate,
                     pcmEncoding = null,
                 )
+            }
+
+            override fun onPlayerError(
+                eventTime: AnalyticsListener.EventTime,
+                error: androidx.media3.common.PlaybackException,
+            ) {
+                Log.e(TAG, "ExoPlayer error (${error.errorCodeName}): ${error.message}", error)
+            }
+
+            override fun onAudioSinkError(
+                eventTime: AnalyticsListener.EventTime,
+                audioSinkError: Exception,
+            ) {
+                Log.e(TAG, "AudioSink error: ${audioSinkError.message}", audioSinkError)
             }
         })
 
@@ -155,6 +170,7 @@ class HoardLibMediaService : MediaSessionService() {
     }
 
     companion object {
+        private const val TAG = "HoardLibMediaService"
         const val CMD_GET_AUDIO_OUTPUT_STATUS = "com.mmediran.hoardlib.GET_AUDIO_OUTPUT_STATUS"
     }
 }
