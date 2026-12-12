@@ -145,6 +145,11 @@ class AppTheme {
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
+      // Prevent nested routes' PredictiveBackGestureDetector from popping
+      // behind MainShellScreen's slide-up PlayerScreen overlay.
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {TargetPlatform.android: ZoomPageTransitionsBuilder()},
+      ),
     );
   }
 }

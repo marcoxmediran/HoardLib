@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
@@ -312,6 +313,110 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AlbumDetailScreen), findsNothing);
       expect(find.text('HoardLib'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Android predictive back gesture collapses PlayerScreen before AlbumDetailScreen',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      const testTrack = Track(
+        id: 1,
+        title: 'Predictive Back Track',
+        trackNumber: 1,
+        fileSizeBytes: 5000000,
+        extension: 'flac',
+        streamUrl: '/tracks/1/stream',
+        artistName: 'Test Artist',
+      );
+      const testAlbum = Album(
+        id: 10,
+        title: 'Predictive Back Album',
+        year: 2024,
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '/albums/10/download',
+        artistName: 'Test Artist',
+        artistId: 2,
+        tracks: [testTrack],
+      );
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+            backlogAlbumsProvider.overrideWith((ref) => Future.value([])),
+            allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
+            albumDetailProvider(10)
+                .overrideWith((ref) => Future.value(testAlbum)),
+            artistsProvider.overrideWith((ref) => Future.value([])),
+            serverStatusProvider.overrideWith((ref) => Future.value(true)),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme(),
+            darkTheme: AppTheme.darkTheme(),
+            home: const MainShellScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Library'));
+      await tester.pumpAndSettle();
+
+      await tester.tapAt(
+        tester.getTopLeft(find.byType(AlbumCard).first) + const Offset(40, 40),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlbumDetailScreen), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayerDock),
+          matching: find.text('Predictive Back Track'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerScreen), findsOneWidget);
+
+      Future<void> sendBackGesture(String method, [Object? args]) async {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          SystemChannels.backGesture.name,
+          SystemChannels.backGesture.codec.encodeMethodCall(
+            MethodCall(method, args),
+          ),
+          (_) {},
+        );
+      }
+
+      await sendBackGesture('startBackGesture', <String, Object?>{
+        'touchOffset': <double>[10.0, 300.0],
+        'progress': 0.0,
+        'swipeEdge': 0,
+      });
+      await sendBackGesture('updateBackGestureProgress', <String, Object?>{
+        'touchOffset': <double>[150.0, 300.0],
+        'progress': 1.0,
+        'swipeEdge': 0,
+      });
+      await sendBackGesture('commitBackGesture');
+      await tester.pumpAndSettle();
+
+      // PlayerScreen should collapse first, leaving AlbumDetailScreen open.
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(find.byType(AlbumDetailScreen), findsOneWidget);
     },
   );
 }

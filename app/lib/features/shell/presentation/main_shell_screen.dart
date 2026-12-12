@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/features/downloads/presentation/screens/downloads_screen.dart';
 import 'package:hoardlib/features/library/presentation/screens/backlog_screen.dart';
@@ -19,7 +20,7 @@ class MainShellScreen extends ConsumerStatefulWidget {
 }
 
 class _MainShellScreenState extends ConsumerState<MainShellScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   int _currentIndex = 0;
   late final AnimationController _playerSheetController;
   bool _isPlayerOpen = false;
@@ -57,6 +58,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _playerSheetController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 220),
@@ -73,10 +75,40 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _playerSheetController
       ..removeListener(_onPlayerSheetChanged)
       ..dispose();
     super.dispose();
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (backEvent.isButtonEvent || !_isPlayerOpen) {
+      return false;
+    }
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (!_isPlayerOpen || _isQueueOpen) return;
+    _playerSheetController.value = (1.0 - backEvent.progress * 0.35).clamp(
+      0.65,
+      1.0,
+    );
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_isPlayerOpen || _isQueueOpen) return;
+    _expandPlayer();
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_isPlayerOpen) return;
+    Navigator.of(context).maybePop();
   }
 
   void _expandPlayer() {
