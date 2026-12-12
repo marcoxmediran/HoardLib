@@ -42,22 +42,24 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
 
     filtered.sort((a, b) {
       return switch (_sortBy) {
-        _DownloadSort.title => a.title.toLowerCase().compareTo(
-          b.title.toLowerCase(),
+        _DownloadSort.title => AlphabeticalScrubber.compareLabels(
+          a.title,
+          b.title,
         ),
         _DownloadSort.artist => () {
-          final artistCmp = a.artistName.toLowerCase().compareTo(
-            b.artistName.toLowerCase(),
+          final artistCmp = AlphabeticalScrubber.compareLabels(
+            a.artistName,
+            b.artistName,
           );
           return artistCmp != 0
               ? artistCmp
-              : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+              : AlphabeticalScrubber.compareLabels(a.title, b.title);
         }(),
         _DownloadSort.year => () {
           final yearCmp = (b.year ?? 0).compareTo(a.year ?? 0);
           return yearCmp != 0
               ? yearCmp
-              : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+              : AlphabeticalScrubber.compareLabels(a.title, b.title);
         }(),
       };
     });
@@ -89,7 +91,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final itemLabels = switch (_sortBy) {
       _DownloadSort.title => filteredAlbums.map((a) => a.title).toList(),
       _DownloadSort.artist => filteredAlbums.map((a) => a.artistName).toList(),
-      _DownloadSort.year => const <String>[],
+      _DownloadSort.year =>
+        filteredAlbums
+            .map((a) => a.year != null && a.year! > 0 ? '${a.year}' : '?')
+            .toList(),
     };
 
     return Scaffold(
@@ -97,8 +102,11 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         scrollController: _scrollController,
         sliverKey: _albumsSliverKey,
         itemLabels: itemLabels,
+        mode: _sortBy == _DownloadSort.year
+            ? ScrubberMode.exact
+            : ScrubberMode.alphabetical,
         isGrid: _showAlbumArt,
-        enabled: _sortBy != _DownloadSort.year && filteredAlbums.isNotEmpty,
+        enabled: filteredAlbums.isNotEmpty,
         child: CustomScrollView(
           controller: _scrollController,
           slivers: [

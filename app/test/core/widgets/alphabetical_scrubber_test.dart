@@ -15,19 +15,62 @@ void main() {
       },
     );
 
+    test('compareLabels sorts A-Z first and # (digits, symbols, CJK) at the bottom', () {
+      final items = ['1989', '日本語', 'Beta', '中文', 'alpha', '!wow', 'Zulu']
+        ..sort(AlphabeticalScrubber.compareLabels);
+
+      expect(items, ['alpha', 'Beta', 'Zulu', '!wow', '1989', '中文', '日本語']);
+    });
+
     test(
       'findTargetIndex finds exact bucket, next bucket, or clamps to end',
       () {
-        final labels = ['1989', 'Alpha', 'Beta', 'Delta', 'Zulu'];
-        expect(AlphabeticalScrubber.findTargetIndex(labels, '#'), 0);
-        expect(AlphabeticalScrubber.findTargetIndex(labels, 'A'), 1);
-        expect(AlphabeticalScrubber.findTargetIndex(labels, 'B'), 2);
-        // C is missing -> falls back to D (index 3)
-        expect(AlphabeticalScrubber.findTargetIndex(labels, 'C'), 3);
-        // Z is at index 4
-        expect(AlphabeticalScrubber.findTargetIndex(labels, 'Z'), 4);
+        final labels = ['Alpha', 'Beta', 'Delta', 'Zulu', '1989', '日本語'];
+        expect(AlphabeticalScrubber.findTargetIndex(labels, 'A'), 0);
+        expect(AlphabeticalScrubber.findTargetIndex(labels, 'B'), 1);
+        // C is missing -> falls back to D (index 2)
+        expect(AlphabeticalScrubber.findTargetIndex(labels, 'C'), 2);
+        // Z is at index 3
+        expect(AlphabeticalScrubber.findTargetIndex(labels, 'Z'), 3);
+        // # is at the bottom (index 4)
+        expect(AlphabeticalScrubber.findTargetIndex(labels, '#'), 4);
         // Empty list -> null
         expect(AlphabeticalScrubber.findTargetIndex(const [], 'A'), isNull);
+      },
+    );
+
+    test(
+      'bucketsFor and findTargetIndex support ScrubberMode.exact for years',
+      () {
+        final yearLabels = ['2025', '2024', '2024', '2020', '?'];
+        expect(
+          AlphabeticalScrubber.bucketsFor(yearLabels, mode: ScrubberMode.exact),
+          ['2025', '2024', '2020', '?'],
+        );
+        expect(
+          AlphabeticalScrubber.findTargetIndex(
+            yearLabels,
+            '2025',
+            mode: ScrubberMode.exact,
+          ),
+          0,
+        );
+        expect(
+          AlphabeticalScrubber.findTargetIndex(
+            yearLabels,
+            '2024',
+            mode: ScrubberMode.exact,
+          ),
+          1,
+        );
+        expect(
+          AlphabeticalScrubber.findTargetIndex(
+            yearLabels,
+            '?',
+            mode: ScrubberMode.exact,
+          ),
+          4,
+        );
       },
     );
   });
@@ -42,6 +85,7 @@ void main() {
         final labels = [
           for (final letter in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''))
             '$letter Album',
+          '日本語 Album',
         ];
 
         await tester.pumpWidget(
@@ -81,7 +125,7 @@ void main() {
             tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity));
         expect(opacityWidget().opacity, 0.0);
 
-        // Dragging on the right edge scrubs to Z and shows the thumb & bubble.
+        // Dragging on the right edge scrubs to # (at bottom) and shows the thumb & bubble.
         final scrubberRect = tester.getRect(find.byType(AlphabeticalScrubber));
         final bottomRight = Offset(
           scrubberRect.right - 10,
@@ -92,13 +136,13 @@ void main() {
 
         expect(controller.offset, greaterThan(0.0));
         expect(opacityWidget().opacity, 1.0);
-        expect(find.text('Z'), findsOneWidget);
+        expect(find.text('#'), findsOneWidget);
 
         await gesture.up();
         await tester.pump();
 
         // Bubble hides immediately on release, thumb stays visible briefly.
-        expect(find.text('Z'), findsNothing);
+        expect(find.text('#'), findsNothing);
         expect(opacityWidget().opacity, 1.0);
 
         // Thumb auto-hides after autoHideDelay.
@@ -142,6 +186,63 @@ void main() {
       );
 
       expect(find.byType(AnimatedOpacity), findsNothing);
+    });
+
+    testWidgets('scrubs by exact year buckets in ScrubberMode.exact', (
+      WidgetTester tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final sliverKey = GlobalKey();
+      final years = [for (var y = 2025; y >= 2000; y--) '$y'];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AlphabeticalScrubber(
+              scrollController: controller,
+              sliverKey: sliverKey,
+              itemLabels: years,
+              mode: ScrubberMode.exact,
+              isGrid: false,
+              fallbackListItemExtent: 80,
+              child: CustomScrollView(
+                controller: controller,
+                slivers: [
+                  SliverList(
+                    key: sliverKey,
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => SizedBox(
+                        height: 80,
+                        child: Text('Album ${years[index]}'),
+                      ),
+                      childCount: years.length,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final scrubberRect = tester.getRect(find.byType(AlphabeticalScrubber));
+      final gesture = await tester.startGesture(
+        Offset(scrubberRect.right - 10, scrubberRect.bottom - 16),
+      );
+      await tester.pump();
+
+      expect(controller.offset, greaterThan(0.0));
+      expect(find.text('2000'), findsOneWidget);
+      final bubbleSize = tester.getSize(
+        find
+            .ancestor(of: find.text('2000'), matching: find.byType(Material))
+            .first,
+      );
+      expect(bubbleSize.height, 48.0);
+
+      await gesture.up();
+      await tester.pump();
     });
   });
 }

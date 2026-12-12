@@ -4,11 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+/// How [AlphabeticalScrubber] groups and orders `itemLabels`.
+enum ScrubberMode {
+  /// Groups items into `'A'`–`'Z'` followed by `'#'` at the bottom.
+  alphabetical,
+
+  /// Uses distinct `itemLabels` in display order (e.g., years `'2025'`, `'2024'`).
+  exact,
+}
+
 /// An auto-hiding, scrubbable scrollbar overlaid on the right edge of a
 /// scrollable album list or grid.
 ///
 /// Appears while scrolling or dragging the right edge, hides automatically after
-/// inactivity, and shows a floating alphabetical indicator while scrubbing.
+/// inactivity, and shows a floating indicator while scrubbing.
 class AlphabeticalScrubber extends StatefulWidget {
   const AlphabeticalScrubber({
     super.key,
@@ -17,6 +26,7 @@ class AlphabeticalScrubber extends StatefulWidget {
     required this.itemLabels,
     required this.isGrid,
     required this.child,
+    this.mode = ScrubberMode.alphabetical,
     this.gridCrossAxisCount = 2,
     this.gridChildAspectRatio = 0.74,
     this.gridCrossAxisSpacing = 10.0,
@@ -40,6 +50,9 @@ class AlphabeticalScrubber extends StatefulWidget {
   /// Whether the target sliver is a grid (`true`) or a list (`false`).
   final bool isGrid;
 
+  /// How [itemLabels] are bucketed and scrubbed.
+  final ScrubberMode mode;
+
   /// The scrollable content (e.g., [RefreshIndicator] or [CustomScrollView]).
   final Widget child;
 
@@ -58,7 +71,6 @@ class AlphabeticalScrubber extends StatefulWidget {
   final bool enabled;
 
   static const List<String> letters = [
-    '#',
     'A',
     'B',
     'C',
@@ -85,9 +97,10 @@ class AlphabeticalScrubber extends StatefulWidget {
     'X',
     'Y',
     'Z',
+    '#',
   ];
 
-  /// Returns the normalized index bucket (`'#'` or `'A'`–`'Z'`) for [label].
+  /// Returns the normalized index bucket (`'A'`–`'Z'` or `'#'`) for [label].
   static String bucketFor(String label) {
     final trimmed = label.trimLeft();
     if (trimmed.isEmpty) return '#';
@@ -99,18 +112,57 @@ class AlphabeticalScrubber extends StatefulWidget {
     return '#';
   }
 
-  /// Finds the first item index in [labels] for [targetLetter], or the nearest
-  /// subsequent bucket if [targetLetter] has no items.
-  static int? findTargetIndex(List<String> labels, String targetLetter) {
+  /// Compares two display labels in scrubber order: `'A'`–`'Z'` first,
+  /// followed by `'#'` (digits, symbols, and non-Latin scripts such as
+  /// Japanese or Chinese characters).
+  static int compareLabels(String a, String b) {
+    final bucketA = bucketFor(a);
+    final bucketB = bucketFor(b);
+    if (bucketA != bucketB) {
+      return letters.indexOf(bucketA).compareTo(letters.indexOf(bucketB));
+    }
+    return a.trimLeft().toLowerCase().compareTo(b.trimLeft().toLowerCase());
+  }
+
+  /// Returns the distinct buckets in display order for [mode].
+  static List<String> bucketsFor(
+    List<String> labels, {
+    ScrubberMode mode = ScrubberMode.alphabetical,
+  }) {
+    if (mode == ScrubberMode.alphabetical) {
+      return letters;
+    }
+    final seen = <String>{};
+    final result = <String>[];
+    for (final label in labels) {
+      if (seen.add(label)) {
+        result.add(label);
+      }
+    }
+    return result;
+  }
+
+  /// Finds the first item index in [labels] for [targetBucket], or the nearest
+  /// subsequent bucket if [targetBucket] has no items.
+  static int? findTargetIndex(
+    List<String> labels,
+    String targetBucket, {
+    ScrubberMode mode = ScrubberMode.alphabetical,
+  }) {
     if (labels.isEmpty) return null;
 
-    final targetOrder = letters.indexOf(targetLetter);
+    if (mode == ScrubberMode.exact) {
+      final exactIndex = labels.indexOf(targetBucket);
+      return exactIndex >= 0 ? exactIndex : labels.length - 1;
+    }
+
+    final targetOrder = letters.indexOf(targetBucket);
     if (targetOrder < 0) return 0;
 
     int? firstGreaterOrEqual;
     for (var i = 0; i < labels.length; i++) {
       final bucket = bucketFor(labels[i]);
-      if (bucket == targetLetter) {
+      if (bucket == targetBucket) {
         return i;
       }
       final bucketOrder = letters.indexOf(bucket);
@@ -149,6 +201,12 @@ class _AlphabeticalScrubberState extends State<AlphabeticalScrubber> {
     if (oldWidget.scrollController != widget.scrollController) {
       oldWidget.scrollController.removeListener(_onScrollChanged);
       widget.scrollController.addListener(_onScrollChanged);
+    }
+    if (!widget.enabled || widget.itemLabels.isEmpty) {
+      _hideTimer?.cancel();
+      _isDragging = false;
+      _activeLetter = null;
+      _isVisible = false;
     }
   }
 
@@ -200,22 +258,34 @@ class _AlphabeticalScrubberState extends State<AlphabeticalScrubber> {
 
     _hideTimer?.cancel();
 
+    final buckets = AlphabeticalScrubber.bucketsFor(
+      widget.itemLabels,
+      mode: widget.mode,
+    );
+    if (buckets.isEmpty) return;
+
     final clampedY = local.dy.clamp(0.0, height);
     final fraction = (clampedY / height).clamp(0.0, 1.0);
-    final index = (fraction * AlphabeticalScrubber.letters.length)
-        .floor()
-        .clamp(0, AlphabeticalScrubber.letters.length - 1);
-    final letter = AlphabeticalScrubber.letters[index];
+    final index = (fraction * buckets.length).floor().clamp(
+      0,
+      buckets.length - 1,
+    );
+    final bucket = buckets[index];
 
-    if (letter != _activeLetter) {
+    if (buckets.length == 1 && widget.scrollController.hasClients) {
+      final position = widget.scrollController.position;
+      if (position.hasContentDimensions && position.maxScrollExtent > 0) {
+        widget.scrollController.jumpTo(fraction * position.maxScrollExtent);
+      }
+    } else if (bucket != _activeLetter) {
       HapticFeedback.selectionClick();
-      _scrollToLetter(letter);
+      _scrollToBucket(bucket);
     }
 
     setState(() {
       _isVisible = true;
       _isDragging = true;
-      _activeLetter = letter;
+      _activeLetter = bucket;
       _scrollFraction = fraction;
       _bubbleDy = clampedY;
     });
@@ -230,11 +300,12 @@ class _AlphabeticalScrubberState extends State<AlphabeticalScrubber> {
     _scheduleHide();
   }
 
-  void _scrollToLetter(String letter) {
+  void _scrollToBucket(String bucket) {
     if (!widget.scrollController.hasClients) return;
     final targetIndex = AlphabeticalScrubber.findTargetIndex(
       widget.itemLabels,
-      letter,
+      bucket,
+      mode: widget.mode,
     );
     if (targetIndex == null) return;
 
@@ -323,16 +394,22 @@ class _AlphabeticalScrubberState extends State<AlphabeticalScrubber> {
                         elevation: 4,
                         color: theme.colorScheme.primary,
                         borderRadius: BorderRadius.circular(24),
-                        child: SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: Center(
-                            child: Text(
-                              _activeLetter!,
-                              style: TextStyle(
-                                color: theme.colorScheme.onPrimary,
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                            maxHeight: 48,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Center(
+                              child: Text(
+                                _activeLetter!,
+                                style: TextStyle(
+                                  color: theme.colorScheme.onPrimary,
+                                  fontSize: _activeLetter!.length > 2 ? 16 : 22,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ),

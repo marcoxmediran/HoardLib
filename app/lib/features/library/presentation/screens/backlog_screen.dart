@@ -35,7 +35,7 @@ class _BacklogScreenState extends ConsumerState<BacklogScreen> {
           a.artistName.toLowerCase().contains(_searchQuery);
     }).toList();
     filtered.sort(
-      (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+      (a, b) => AlphabeticalScrubber.compareLabels(a.title, b.title),
     );
     return filtered;
   }

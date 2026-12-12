@@ -24,7 +24,7 @@ class _FakeDownloadedAlbumsNotifier extends DownloadedAlbumsNotifier {
 
 void main() {
   testWidgets(
-    'DownloadsScreen scrubs alphabetically across offline albums and hides scrubber when sorted by year',
+    'DownloadsScreen scrubs alphabetically by title/artist and by year when sorted by year',
     (WidgetTester tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -86,18 +86,27 @@ void main() {
           .jumpTo(0);
       await tester.pumpAndSettle();
 
-      // Switching sort to Year (Newest) hides the alphabetical scrubber.
+      // Switching sort to Year (Newest) enables exact-mode year scrubbing.
       await tester.tap(find.byIcon(Icons.sort_rounded));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Year (Newest)'), warnIfMissed: false);
       await tester.pumpAndSettle();
 
-      expect(
-        tester
-            .widget<AlphabeticalScrubber>(find.byType(AlphabeticalScrubber))
-            .enabled,
-        isFalse,
+      final yearScrubber = tester.widget<AlphabeticalScrubber>(
+        find.byType(AlphabeticalScrubber),
       );
+      expect(yearScrubber.enabled, isTrue);
+      expect(yearScrubber.mode, ScrubberMode.exact);
+
+      // Scrubbing to the bottom reaches the oldest year (2000 -> A Offline).
+      final yearGesture = await tester.startGesture(
+        Offset(scrubberRect.right - 10, scrubberRect.bottom - 16),
+      );
+      await tester.pumpAndSettle();
+      await yearGesture.up();
+      await tester.pumpAndSettle();
+
+      expect(find.text('A Offline'), findsOneWidget);
     },
   );
 }

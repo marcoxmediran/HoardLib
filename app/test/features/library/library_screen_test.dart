@@ -69,6 +69,16 @@ void main() {
           artistName: 'Artist $i',
           artistId: i + 1,
         ),
+      const Album(
+        id: 27,
+        title: '日本語アルバム',
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '',
+        artistName: 'Artist JP',
+        artistId: 27,
+      ),
     ];
 
     await tester.pumpWidget(
@@ -90,13 +100,29 @@ void main() {
     expect(find.text('#'), findsNothing);
 
     final scrubberRect = tester.getRect(find.byType(AlphabeticalScrubber));
-    final gesture = await tester.startGesture(
-      Offset(scrubberRect.right - 10, scrubberRect.bottom - 16),
+    final trackHeight = scrubberRect.height - 16;
+
+    // Scrubbing to Z (~25.5 / 27 of track) shows Z Album.
+    final zGesture = await tester.startGesture(
+      Offset(
+        scrubberRect.right - 10,
+        scrubberRect.top + 8 + trackHeight * (25.5 / 27),
+      ),
     );
     await tester.pumpAndSettle();
-    await gesture.up();
+    await zGesture.up();
     await tester.pumpAndSettle();
 
     expect(find.text('Z Album'), findsOneWidget);
+
+    // Scrubbing to the bottom (#) snaps to the Japanese-titled album.
+    final hashGesture = await tester.startGesture(
+      Offset(scrubberRect.right - 10, scrubberRect.bottom - 16),
+    );
+    await tester.pumpAndSettle();
+    await hashGesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.text('日本語アルバム'), findsOneWidget);
   });
 }

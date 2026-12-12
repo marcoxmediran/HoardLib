@@ -51,7 +51,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       };
     }).toList();
     filtered.sort(
-      (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+      (a, b) => AlphabeticalScrubber.compareLabels(a.title, b.title),
     );
     return filtered;
   }
@@ -61,9 +61,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (_searchQuery.isEmpty) return true;
       return a.name.toLowerCase().contains(_searchQuery);
     }).toList();
-    filtered.sort(
-      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-    );
+    filtered.sort((a, b) => AlphabeticalScrubber.compareLabels(a.name, b.name));
     return filtered;
   }
 
