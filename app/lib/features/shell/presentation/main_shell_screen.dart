@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/features/downloads/presentation/screens/downloads_screen.dart';
 import 'package:hoardlib/features/library/presentation/screens/backlog_screen.dart';
@@ -24,11 +25,34 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   bool _isPlayerOpen = false;
   bool _isQueueOpen = false;
 
+  final List<GlobalKey<NavigatorState>> _navigatorKeys = List.generate(
+    3,
+    (_) => GlobalKey<NavigatorState>(),
+  );
+  late final List<NavigatorObserver> _navigatorObservers = List.generate(
+    3,
+    (_) => _TabNavigatorObserver(_handleTabRouteChanged),
+  );
+
   final List<Widget> _screens = const [
     DownloadsScreen(),
     BacklogScreen(),
     LibraryScreen(),
   ];
+
+  bool get _canPopCurrentTab =>
+      _navigatorKeys[_currentIndex].currentState?.canPop() ?? false;
+
+  void _handleTabRouteChanged() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+      setState(() {});
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -106,51 +130,73 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     final backlogAsync = ref.watch(backlogAlbumsProvider);
     final backlogCount = backlogAsync.valueOrNull?.length;
 
+    final canPopCurrentTab = _canPopCurrentTab;
+
     return PopScope(
-      canPop: !_isPlayerOpen && !_isQueueOpen,
+      canPop: !_isPlayerOpen && !_isQueueOpen && !canPopCurrentTab,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _isPlayerOpen && !_isQueueOpen) {
+        if (didPop) return;
+        if (_isPlayerOpen && !_isQueueOpen) {
           _collapsePlayer();
+        } else if (!_isPlayerOpen && canPopCurrentTab) {
+          _navigatorKeys[_currentIndex].currentState?.maybePop();
         }
       },
       child: Stack(
         children: [
           Scaffold(
-            appBar: AppBar(
-              title: Row(
-                children: [
-                  Icon(
-                    Icons.music_note_rounded,
-                    color: Theme.of(context).colorScheme.primary,
+            appBar: canPopCurrentTab
+                ? null
+                : AppBar(
+                    title: Row(
+                      children: [
+                        Icon(
+                          Icons.music_note_rounded,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'HoardLib',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    actions: [
+                      const ServerStatusBadge(),
+                      IconButton(
+                        icon: const Icon(Icons.refresh_rounded),
+                        tooltip: 'Refresh Library',
+                        onPressed: () {
+                          ref
+                              .read(libraryNotifierProvider.notifier)
+                              .refreshLibrary();
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.settings_rounded),
+                        tooltip: 'Settings',
+                        onPressed: () => SettingsDialog.show(context),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'HoardLib',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
+            body: IndexedStack(
+              index: _currentIndex,
+              children: [
+                for (var i = 0; i < _screens.length; i++)
+                  Navigator(
+                    key: _navigatorKeys[i],
+                    observers: [_navigatorObservers[i]],
+                    onGenerateRoute: (settings) => MaterialPageRoute<void>(
+                      settings: settings,
+                      builder: (_) => _screens[i],
                     ),
                   ),
-                ],
-              ),
-              actions: [
-                const ServerStatusBadge(),
-                IconButton(
-                  icon: const Icon(Icons.refresh_rounded),
-                  tooltip: 'Refresh Library',
-                  onPressed: () {
-                    ref.read(libraryNotifierProvider.notifier).refreshLibrary();
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.settings_rounded),
-                  tooltip: 'Settings',
-                  onPressed: () => SettingsDialog.show(context),
-                ),
-                const SizedBox(width: 4),
               ],
             ),
-            body: IndexedStack(index: _currentIndex, children: _screens),
             bottomNavigationBar: SafeArea(
               top: false,
               bottom: false,
@@ -165,7 +211,13 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
                   NavigationBar(
                     selectedIndex: _currentIndex,
                     onDestinationSelected: (index) {
-                      setState(() => _currentIndex = index);
+                      if (index == _currentIndex) {
+                        _navigatorKeys[index].currentState?.popUntil(
+                          (route) => route.isFirst,
+                        );
+                      } else {
+                        setState(() => _currentIndex = index);
+                      }
                     },
                     destinations: [
                       const NavigationDestination(
@@ -248,5 +300,33 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
         ],
       ),
     );
+  }
+}
+
+class _TabNavigatorObserver extends NavigatorObserver {
+  _TabNavigatorObserver(this.onRouteChanged);
+
+  final VoidCallback onRouteChanged;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) {
+      onRouteChanged();
+    }
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    onRouteChanged();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    onRouteChanged();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    onRouteChanged();
   }
 }

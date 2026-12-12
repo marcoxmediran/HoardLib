@@ -5,6 +5,8 @@ import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/core/theme/app_theme.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
+import 'package:hoardlib/features/library/presentation/screens/album_detail_screen.dart';
+import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
@@ -217,6 +219,99 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(PlayerScreen), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'MiniPlayerDock and slide-up PlayerScreen remain available on AlbumDetailScreen',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      const testTrack = Track(
+        id: 1,
+        title: 'Nested Nav Track',
+        trackNumber: 1,
+        fileSizeBytes: 5000000,
+        extension: 'flac',
+        streamUrl: '/tracks/1/stream',
+        artistName: 'Test Artist',
+      );
+      const testAlbum = Album(
+        id: 10,
+        title: 'Nested Nav Album',
+        year: 2024,
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '/albums/10/download',
+        artistName: 'Test Artist',
+        artistId: 2,
+        tracks: [testTrack],
+      );
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+            backlogAlbumsProvider.overrideWith((ref) => Future.value([])),
+            allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
+            albumDetailProvider(10)
+                .overrideWith((ref) => Future.value(testAlbum)),
+            artistsProvider.overrideWith((ref) => Future.value([])),
+            serverStatusProvider.overrideWith((ref) => Future.value(true)),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme(),
+            darkTheme: AppTheme.darkTheme(),
+            home: const MainShellScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Navigate to Library tab and open AlbumDetailScreen.
+      await tester.tap(find.text('Library'));
+      await tester.pumpAndSettle();
+
+      await tester.tapAt(
+        tester.getTopLeft(find.byType(AlbumCard).first) + const Offset(40, 40),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlbumDetailScreen), findsOneWidget);
+      expect(find.byType(MiniPlayerDock), findsOneWidget);
+      expect(find.text('HoardLib'), findsNothing);
+
+      // Expand PlayerScreen directly from AlbumDetailScreen.
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayerDock),
+          matching: find.text('Nested Nav Track'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerScreen), findsOneWidget);
+
+      // Back closes PlayerScreen first, staying on AlbumDetailScreen.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(find.byType(AlbumDetailScreen), findsOneWidget);
+
+      // Second back pops AlbumDetailScreen back to Library tab.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlbumDetailScreen), findsNothing);
+      expect(find.text('HoardLib'), findsOneWidget);
     },
   );
 }
