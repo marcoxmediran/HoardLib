@@ -202,14 +202,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final position = positionAsync.valueOrNull ?? Duration.zero;
     final duration = durationAsync.valueOrNull ?? Duration.zero;
 
-    final effectiveBitrateBps =
-        outputStatus.bitrateBps ??
-        ((currentTrack != null &&
-                currentTrack.fileSizeBytes > 0 &&
-                duration.inMilliseconds > 0)
-            ? (currentTrack.fileSizeBytes * 8000) ~/ duration.inMilliseconds
-            : null);
-    final bitrateLabel = AudioOutputStatus.formatBitrate(effectiveBitrateBps);
     final hasOutputBadge =
         outputStatus.isUsbConnected ||
         (outputStatus.deviceName?.trim().isNotEmpty ?? false) ||
@@ -332,21 +324,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                            if (hasOutputBadge || bitrateLabel != null) ...[
+                            if (hasOutputBadge) ...[
                               const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  if (hasOutputBadge)
-                                    _AudioOutputBadge(status: outputStatus),
-                                  if (bitrateLabel != null)
-                                    _PlayerMetaBadge(
-                                      icon: Icons.speed_rounded,
-                                      label: bitrateLabel,
-                                    ),
-                                ],
-                              ),
+                              _AudioOutputBadge(status: outputStatus),
                             ],
                           ],
                         ),
