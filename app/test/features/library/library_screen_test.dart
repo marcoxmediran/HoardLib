@@ -125,4 +125,70 @@ void main() {
 
     expect(find.text('日本語アルバム'), findsOneWidget);
   });
+
+  testWidgets('LibraryScreen sorts albums by artist and year', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storageService = StorageService(prefs);
+
+    final albums = [
+      const Album(
+        id: 1,
+        title: 'Alpha',
+        year: 2012,
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '',
+        artistName: 'Zebra',
+        artistId: 1,
+      ),
+      const Album(
+        id: 2,
+        title: 'Zulu',
+        year: 2025,
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '',
+        artistName: 'Aardvark',
+        artistId: 2,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          allAlbumsProvider.overrideWith((ref) async => albums),
+          artistsProvider.overrideWith((ref) async => const []),
+        ],
+        child: const MaterialApp(home: Scaffold(body: LibraryScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.sort_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Year (Newest)'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(find.text('Zulu')).dx,
+      lessThan(tester.getTopLeft(find.text('Alpha')).dx),
+    );
+    expect(
+      tester
+          .widget<AlphabeticalScrubber>(find.byType(AlphabeticalScrubber))
+          .mode,
+      ScrubberMode.exact,
+    );
+
+    // Sort button is hidden when switching to Artists view.
+    await tester.tap(find.text('Artists'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.sort_rounded), findsNothing);
+  });
 }

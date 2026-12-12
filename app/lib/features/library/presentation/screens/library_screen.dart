@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
 import 'package:hoardlib/core/widgets/server_unreachable_view.dart';
 import 'package:hoardlib/features/library/models/album.dart';
+import 'package:hoardlib/features/library/models/album_sort.dart';
 import 'package:hoardlib/features/library/models/artist.dart';
 import 'package:hoardlib/features/library/presentation/screens/artist_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
+import 'package:hoardlib/features/library/presentation/widgets/album_sort_button.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 
 enum LibraryViewType { albums, artists }
@@ -23,6 +25,7 @@ class LibraryScreen extends ConsumerStatefulWidget {
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   LibraryViewType _viewType = LibraryViewType.albums;
   AlbumFilterType _albumFilter = AlbumFilterType.all;
+  AlbumSort _albumSort = AlbumSort.title;
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _contentSliverKey = GlobalKey();
@@ -50,9 +53,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         AlbumFilterType.all => true,
       };
     }).toList();
-    filtered.sort(
-      (a, b) => AlphabeticalScrubber.compareLabels(a.title, b.title),
-    );
+    filtered.sort(_albumSort.compare);
     return filtered;
   }
 
@@ -73,9 +74,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     final itemLabels = switch (_viewType) {
       LibraryViewType.albums => switch (allAlbumsAsync.valueOrNull) {
-        final albums? => _filterAndSortAlbums(
-          albums,
-        ).map((a) => a.title).toList(),
+        final albums? => _albumSort.scrubberLabels(
+          _filterAndSortAlbums(albums),
+        ),
         null => const <String>[],
       },
       LibraryViewType.artists => switch (artistsAsync.valueOrNull) {
@@ -91,6 +92,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         scrollController: _scrollController,
         sliverKey: _contentSliverKey,
         itemLabels: itemLabels,
+        mode: _viewType == LibraryViewType.albums
+            ? _albumSort.scrubberMode
+            : ScrubberMode.alphabetical,
         isGrid: _viewType == LibraryViewType.albums && _isGridView,
         enabled: itemLabels.isNotEmpty,
         child: RefreshIndicator(
@@ -175,6 +179,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           ),
                           if (_viewType == LibraryViewType.albums) ...[
                             const SizedBox(width: 8),
+                            AlbumSortMenuButton(
+                              sortBy: _albumSort,
+                              onSelected: (sort) =>
+                                  setState(() => _albumSort = sort),
+                            ),
                             IconButton.filledTonal(
                               icon: Icon(
                                 _isGridView

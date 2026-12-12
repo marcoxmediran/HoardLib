@@ -6,9 +6,9 @@ import 'package:hoardlib/features/downloads/presentation/widgets/active_download
 import 'package:hoardlib/features/downloads/presentation/widgets/delete_offline_album_dialog.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/library/models/album.dart';
+import 'package:hoardlib/features/library/models/album_sort.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
-
-enum _DownloadSort { title, artist, year }
+import 'package:hoardlib/features/library/presentation/widgets/album_sort_button.dart';
 
 /// Displays offline-downloaded albums and active downloads.
 class DownloadsScreen extends ConsumerStatefulWidget {
@@ -23,7 +23,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _albumsSliverKey = GlobalKey();
   String _searchQuery = '';
-  _DownloadSort _sortBy = _DownloadSort.title;
+  AlbumSort _sortBy = AlbumSort.title;
   bool _showAlbumArt = true;
 
   @override
@@ -40,29 +40,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
           a.artistName.toLowerCase().contains(_searchQuery);
     }).toList();
 
-    filtered.sort((a, b) {
-      return switch (_sortBy) {
-        _DownloadSort.title => AlphabeticalScrubber.compareLabels(
-          a.title,
-          b.title,
-        ),
-        _DownloadSort.artist => () {
-          final artistCmp = AlphabeticalScrubber.compareLabels(
-            a.artistName,
-            b.artistName,
-          );
-          return artistCmp != 0
-              ? artistCmp
-              : AlphabeticalScrubber.compareLabels(a.title, b.title);
-        }(),
-        _DownloadSort.year => () {
-          final yearCmp = (b.year ?? 0).compareTo(a.year ?? 0);
-          return yearCmp != 0
-              ? yearCmp
-              : AlphabeticalScrubber.compareLabels(a.title, b.title);
-        }(),
-      };
-    });
+    filtered.sort(_sortBy.compare);
 
     return filtered;
   }
@@ -88,23 +66,14 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         )
         .toList();
 
-    final itemLabels = switch (_sortBy) {
-      _DownloadSort.title => filteredAlbums.map((a) => a.title).toList(),
-      _DownloadSort.artist => filteredAlbums.map((a) => a.artistName).toList(),
-      _DownloadSort.year =>
-        filteredAlbums
-            .map((a) => a.year != null && a.year! > 0 ? '${a.year}' : '?')
-            .toList(),
-    };
+    final itemLabels = _sortBy.scrubberLabels(filteredAlbums);
 
     return Scaffold(
       body: AlphabeticalScrubber(
         scrollController: _scrollController,
         sliverKey: _albumsSliverKey,
         itemLabels: itemLabels,
-        mode: _sortBy == _DownloadSort.year
-            ? ScrubberMode.exact
-            : ScrubberMode.alphabetical,
+        mode: _sortBy.scrubberMode,
         isGrid: _showAlbumArt,
         enabled: filteredAlbums.isNotEmpty,
         child: CustomScrollView(
@@ -156,28 +125,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      PopupMenuButton<_DownloadSort>(
-                        icon: const Icon(Icons.sort_rounded),
+                      AlbumSortMenuButton(
+                        sortBy: _sortBy,
                         tooltip: 'Sort offline music',
-                        initialValue: _sortBy,
                         onSelected: (sort) => setState(() => _sortBy = sort),
-                        itemBuilder: (_) => [
-                          CheckedPopupMenuItem(
-                            value: _DownloadSort.title,
-                            checked: _sortBy == _DownloadSort.title,
-                            child: const Text('Title (A–Z)'),
-                          ),
-                          CheckedPopupMenuItem(
-                            value: _DownloadSort.artist,
-                            checked: _sortBy == _DownloadSort.artist,
-                            child: const Text('Artist (A–Z)'),
-                          ),
-                          CheckedPopupMenuItem(
-                            value: _DownloadSort.year,
-                            checked: _sortBy == _DownloadSort.year,
-                            child: const Text('Year (Newest)'),
-                          ),
-                        ],
                       ),
                       IconButton.filledTonal(
                         icon: Icon(

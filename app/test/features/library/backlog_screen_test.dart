@@ -57,4 +57,82 @@ void main() {
 
     expect(find.text('Z Backlog'), findsOneWidget);
   });
+
+  testWidgets('BacklogScreen sorts by artist and year and updates scrubber', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storageService = StorageService(prefs);
+
+    final albums = [
+      const Album(
+        id: 1,
+        title: 'Alpha',
+        year: 2010,
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '',
+        artistName: 'Zebra',
+        artistId: 1,
+      ),
+      const Album(
+        id: 2,
+        title: 'Zulu',
+        year: 2024,
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '',
+        artistName: 'Aardvark',
+        artistId: 2,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          backlogAlbumsProvider.overrideWith((ref) async => albums),
+        ],
+        child: const MaterialApp(home: Scaffold(body: BacklogScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Default is Title (A–Z): Alpha before Zulu.
+    expect(
+      tester.getTopLeft(find.text('Alpha')).dx,
+      lessThan(tester.getTopLeft(find.text('Zulu')).dx),
+    );
+
+    // Switch to Artist (A–Z): Aardvark (Zulu) before Zebra (Alpha).
+    await tester.tap(find.byIcon(Icons.sort_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Artist (A–Z)'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(find.text('Zulu')).dx,
+      lessThan(tester.getTopLeft(find.text('Alpha')).dx),
+    );
+
+    // Switch to Year (Newest): 2024 (Zulu) before 2010 (Alpha), scrubber in exact mode.
+    await tester.tap(find.byIcon(Icons.sort_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Year (Newest)'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(find.text('Zulu')).dx,
+      lessThan(tester.getTopLeft(find.text('Alpha')).dx),
+    );
+    expect(
+      tester
+          .widget<AlphabeticalScrubber>(find.byType(AlphabeticalScrubber))
+          .mode,
+      ScrubberMode.exact,
+    );
+  });
 }

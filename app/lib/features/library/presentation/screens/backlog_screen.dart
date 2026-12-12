@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
 import 'package:hoardlib/core/widgets/server_unreachable_view.dart';
 import 'package:hoardlib/features/library/models/album.dart';
+import 'package:hoardlib/features/library/models/album_sort.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
+import 'package:hoardlib/features/library/presentation/widgets/album_sort_button.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 
 /// Displays unlistened albums in the user's backlog with search and view toggles.
@@ -19,6 +21,7 @@ class _BacklogScreenState extends ConsumerState<BacklogScreen> {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _albumsSliverKey = GlobalKey();
   bool _isGridView = true;
+  AlbumSort _sortBy = AlbumSort.title;
   String _searchQuery = '';
 
   @override
@@ -34,9 +37,7 @@ class _BacklogScreenState extends ConsumerState<BacklogScreen> {
       return a.title.toLowerCase().contains(_searchQuery) ||
           a.artistName.toLowerCase().contains(_searchQuery);
     }).toList();
-    filtered.sort(
-      (a, b) => AlphabeticalScrubber.compareLabels(a.title, b.title),
-    );
+    filtered.sort(_sortBy.compare);
     return filtered;
   }
 
@@ -45,7 +46,7 @@ class _BacklogScreenState extends ConsumerState<BacklogScreen> {
     final theme = Theme.of(context);
     final backlogAsync = ref.watch(backlogAlbumsProvider);
     final filteredLabels = switch (backlogAsync.valueOrNull) {
-      final albums? => _filterAndSort(albums).map((a) => a.title).toList(),
+      final albums? => _sortBy.scrubberLabels(_filterAndSort(albums)),
       null => const <String>[],
     };
 
@@ -54,6 +55,7 @@ class _BacklogScreenState extends ConsumerState<BacklogScreen> {
         scrollController: _scrollController,
         sliverKey: _albumsSliverKey,
         itemLabels: filteredLabels,
+        mode: _sortBy.scrubberMode,
         isGrid: _isGridView,
         enabled: filteredLabels.isNotEmpty,
         child: RefreshIndicator(
@@ -108,6 +110,10 @@ class _BacklogScreenState extends ConsumerState<BacklogScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
+                      AlbumSortMenuButton(
+                        sortBy: _sortBy,
+                        onSelected: (sort) => setState(() => _sortBy = sort),
+                      ),
                       IconButton.filledTonal(
                         icon: Icon(
                           _isGridView
