@@ -342,5 +342,45 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('USB DAC • 96 kHz / 24-bit'), findsOneWidget);
+    expect(find.text('222 kbps'), findsOneWidget);
   });
+
+  testWidgets(
+    'PlayerScreen shows dynamic Bluetooth output device and native bitrate badge',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+      final fakeAudioService = _FakeAudioPlayerService(
+        [testTrack],
+        outputStatus: const AudioOutputStatus(
+          outputType: AudioOutputType.bluetooth,
+          deviceName: 'Sony WH-1000XM5',
+          sampleRateHz: 48000,
+          bitDepth: 24,
+          bitrateBps: 990000,
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+          ],
+          child: const MaterialApp(home: PlayerScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sony WH-1000XM5 • 48 kHz / 24-bit'), findsOneWidget);
+      expect(find.byIcon(Icons.bluetooth_audio_rounded), findsOneWidget);
+      expect(find.text('990 kbps'), findsOneWidget);
+      expect(find.byIcon(Icons.speed_rounded), findsOneWidget);
+    },
+  );
 }

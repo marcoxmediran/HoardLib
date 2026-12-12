@@ -264,6 +264,7 @@ class MainActivity : FlutterActivity() {
             mapOf(
                 "type" to "audioOutputStatus",
                 "isUsbConnected" to extras.getBoolean(AudioOutputMonitor.KEY_USB_CONNECTED, false),
+                "outputType" to extras.getString(AudioOutputMonitor.KEY_OUTPUT_TYPE),
                 "deviceName" to extras.getString(AudioOutputMonitor.KEY_DEVICE_NAME),
                 "sampleRateHz" to if (extras.containsKey(AudioOutputMonitor.KEY_SAMPLE_RATE_HZ)) {
                     extras.getInt(AudioOutputMonitor.KEY_SAMPLE_RATE_HZ)
@@ -272,6 +273,11 @@ class MainActivity : FlutterActivity() {
                 },
                 "bitDepth" to if (extras.containsKey(AudioOutputMonitor.KEY_BIT_DEPTH)) {
                     extras.getInt(AudioOutputMonitor.KEY_BIT_DEPTH)
+                } else {
+                    null
+                },
+                "bitrateBps" to if (extras.containsKey(AudioOutputMonitor.KEY_BITRATE_BPS)) {
+                    extras.getInt(AudioOutputMonitor.KEY_BITRATE_BPS)
                 } else {
                     null
                 },

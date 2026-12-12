@@ -202,6 +202,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final position = positionAsync.valueOrNull ?? Duration.zero;
     final duration = durationAsync.valueOrNull ?? Duration.zero;
 
+    final effectiveBitrateBps =
+        outputStatus.bitrateBps ??
+        ((currentTrack != null &&
+                currentTrack.fileSizeBytes > 0 &&
+                duration.inMilliseconds > 0)
+            ? (currentTrack.fileSizeBytes * 8000) ~/ duration.inMilliseconds
+            : null);
+    final bitrateLabel = AudioOutputStatus.formatBitrate(effectiveBitrateBps);
+    final hasOutputBadge =
+        outputStatus.isUsbConnected ||
+        (outputStatus.deviceName?.trim().isNotEmpty ?? false) ||
+        outputStatus.formatLabel != null;
+
     final resolvedCoverUrl =
         currentAlbum != null && currentAlbum.coverUrl.isNotEmpty
         ? apiClient.resolveUrl(currentAlbum.coverUrl)
@@ -319,10 +332,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                            if (outputStatus.isUsbConnected ||
-                                outputStatus.formatLabel != null) ...[
+                            if (hasOutputBadge || bitrateLabel != null) ...[
                               const SizedBox(height: 8),
-                              _AudioOutputBadge(status: outputStatus),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  if (hasOutputBadge)
+                                    _AudioOutputBadge(status: outputStatus),
+                                  if (bitrateLabel != null)
+                                    _PlayerMetaBadge(
+                                      icon: Icons.speed_rounded,
+                                      label: bitrateLabel,
+                                    ),
+                                ],
+                              ),
                             ],
                           ],
                         ),
@@ -755,25 +779,59 @@ class _AudioOutputBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isUsb = status.isUsbConnected;
-    final format = status.formatLabel;
-    final label = switch ((isUsb, format)) {
-      (true, final fmt?) => 'USB DAC • $fmt',
-      (true, null) => 'USB DAC',
-      (false, final fmt?) => fmt,
-      (false, null) => '',
-    };
+    final effectiveType =
+        status.outputType ??
+        (status.isUsbConnected ? AudioOutputType.usb : null);
+    final trimmedName = status.deviceName?.trim();
+    final deviceLabel = (trimmedName != null && trimmedName.isNotEmpty)
+        ? trimmedName
+        : (effectiveType == AudioOutputType.usb ? 'USB DAC' : null);
+
+    final label = [
+      deviceLabel,
+      status.formatLabel,
+    ].whereType<String>().join(' • ');
     if (label.isEmpty) return const SizedBox.shrink();
 
-    final accentColor = isUsb
+    final icon = switch (effectiveType) {
+      AudioOutputType.usb => Icons.usb_rounded,
+      AudioOutputType.bluetooth => Icons.bluetooth_audio_rounded,
+      AudioOutputType.wired => Icons.headphones_rounded,
+      AudioOutputType.hdmi => Icons.tv_rounded,
+      AudioOutputType.speaker => Icons.speaker_rounded,
+      AudioOutputType.other || null => Icons.graphic_eq_rounded,
+    };
+
+    return _PlayerMetaBadge(
+      icon: icon,
+      label: label,
+      highlighted: effectiveType == AudioOutputType.usb,
+    );
+  }
+}
+
+class _PlayerMetaBadge extends StatelessWidget {
+  const _PlayerMetaBadge({
+    required this.icon,
+    required this.label,
+    this.highlighted = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accentColor = highlighted
         ? theme.colorScheme.primary
         : theme.colorScheme.onSurfaceVariant;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: isUsb
+        color: highlighted
             ? theme.colorScheme.primaryContainer.withValues(alpha: 0.45)
             : theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(16),
@@ -781,11 +839,7 @@ class _AudioOutputBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            isUsb ? Icons.usb_rounded : Icons.graphic_eq_rounded,
-            size: 14,
-            color: accentColor,
-          ),
+          Icon(icon, size: 14, color: accentColor),
           const SizedBox(width: 6),
           Flexible(
             child: Text(

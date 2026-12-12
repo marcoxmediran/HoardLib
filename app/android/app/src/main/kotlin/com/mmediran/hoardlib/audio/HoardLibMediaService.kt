@@ -70,9 +70,12 @@ class HoardLibMediaService : MediaSessionService() {
                 format: Format,
                 decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
             ) {
+                val bitrate = format.bitrate.takeIf { it != Format.NO_VALUE && it > 0 }
+                    ?: format.averageBitrate.takeIf { it != Format.NO_VALUE && it > 0 }
                 outputMonitor.updateAudioFormat(
                     sampleRateHz = format.sampleRate.takeIf { it != Format.NO_VALUE },
                     pcmEncoding = format.pcmEncoding.takeIf { it != Format.NO_VALUE },
+                    bitrateBps = bitrate,
                 )
             }
 
