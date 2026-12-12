@@ -8,7 +8,9 @@ import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/downloads/services/download_service.dart';
 import 'package:hoardlib/features/library/models/album.dart';
+import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/library/presentation/screens/album_detail_screen.dart';
+import 'package:hoardlib/features/library/presentation/widgets/track_list_tile.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -123,4 +125,66 @@ void main() {
     expect(find.text('Delete Offline Album?'), findsNothing);
     expect(fakeDownloadService.deleteCallCount, 1);
   });
+
+  testWidgets(
+    'Track downloaded checkmark stays visible after server album details load',
+    (WidgetTester tester) async {
+      const offlineTrack = Track(
+        id: 101,
+        title: 'Offline Track',
+        trackNumber: 1,
+        fileSizeBytes: 5000000,
+        extension: 'flac',
+        streamUrl: '/tracks/101/stream',
+        localFilePath: '/tmp/offline_track.flac',
+        artistName: 'Offline Artist',
+      );
+      const serverTrack = Track(
+        id: 101,
+        title: 'Offline Track',
+        trackNumber: 1,
+        fileSizeBytes: 5000000,
+        extension: 'flac',
+        streamUrl: '/tracks/101/stream',
+        artistName: 'Offline Artist',
+      );
+      final offlineAlbum = testAlbum.copyWith(tracks: [offlineTrack]);
+      final serverAlbum = testAlbum.copyWith(
+        isDownloaded: false,
+        tracks: [serverTrack],
+      );
+
+      SharedPreferences.setMockInitialValues({
+        AppConstants.keyDownloadedAlbums: jsonEncode([offlineAlbum.toJson()]),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            albumDetailProvider(offlineAlbum.id)
+                .overrideWith((ref) => Future.value(serverAlbum)),
+          ],
+          child: MaterialApp(
+            home: AlbumDetailScreen(
+              albumId: offlineAlbum.id,
+              initialAlbum: offlineAlbum,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(TrackListTile),
+          matching: find.byIcon(Icons.download_done_rounded),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

@@ -29,12 +29,17 @@ class AlbumDetailScreen extends ConsumerWidget {
     final apiClient = ref.watch(apiClientProvider);
     final albumAsync = ref.watch(albumDetailProvider(albumId));
     final activeDownloads = ref.watch(activeDownloadsProvider);
-    final isDownloaded = ref
-        .watch(downloadedAlbumsProvider.notifier)
-        .isAlbumDownloaded(albumId);
+    final downloadedAlbums = ref.watch(downloadedAlbumsProvider);
+    final downloadedAlbum = downloadedAlbums
+        .where((a) => a.id == albumId)
+        .firstOrNull;
+    final isDownloaded = downloadedAlbum != null;
     final downloadItem = activeDownloads[albumId];
 
-    final album = albumAsync.valueOrNull ?? initialAlbum;
+    final rawAlbum = albumAsync.valueOrNull ?? downloadedAlbum ?? initialAlbum;
+    final album = rawAlbum != null
+        ? _mergeOfflinePaths(rawAlbum, downloadedAlbum)
+        : null;
 
     if (album == null && albumAsync.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -360,4 +365,22 @@ class _DownloadActionButton extends ConsumerWidget {
       },
     );
   }
+}
+
+Album _mergeOfflinePaths(Album album, Album? downloadedAlbum) {
+  if (downloadedAlbum == null) return album;
+  final localTrackPaths = {
+    for (final track in downloadedAlbum.tracks)
+      if (track.localFilePath != null) track.id: track.localFilePath,
+  };
+  return album.copyWith(
+    isDownloaded: true,
+    localCoverPath: album.localCoverPath ?? downloadedAlbum.localCoverPath,
+    tracks: [
+      for (final track in album.tracks)
+        track.copyWith(
+          localFilePath: track.localFilePath ?? localTrackPaths[track.id],
+        ),
+    ],
+  );
 }
