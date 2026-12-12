@@ -5,9 +5,11 @@ A self-hosted music streaming and backlog tracker for my local music library, bu
 ## Screenshots
 
 <p align="center">
-  <img src="docs/images/library_screen.png" width="320" alt="Library Screen" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/images/player_screen.png" width="320" alt="Player Screen" />
+  <img src="docs/images/library_screen.png" width="260" alt="Library Screen" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/images/player_screen.png" width="260" alt="Player Screen" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/images/lyrics_screen.png" width="260" alt="Lyrics Screen" />
 </p>
 
 ## Features
