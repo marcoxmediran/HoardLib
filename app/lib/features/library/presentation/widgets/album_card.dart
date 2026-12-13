@@ -12,7 +12,7 @@ import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 
 /// Displays an [Album] as either a grid card or a compact list tile.
 ///
-/// Used across Backlog, Library, and Offline screens.
+/// Used across Library and Offline screens.
 class AlbumCard extends ConsumerWidget {
   const AlbumCard({
     super.key,

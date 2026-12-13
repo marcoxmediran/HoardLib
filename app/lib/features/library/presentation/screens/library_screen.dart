@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/core/constants/app_constants.dart';
+import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
 import 'package:hoardlib/core/widgets/collection_search_sliver.dart';
@@ -47,6 +49,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   bool _isGridView = true;
 
   @override
+  void initState() {
+    super.initState();
+    final savedFilter = ref
+        .read(storageServiceProvider)
+        .getString(AppConstants.keyLibraryAlbumFilter);
+    _albumFilter = AlbumFilterType.values.firstWhere(
+      (f) => f.name == savedFilter,
+      orElse: () => AlbumFilterType.all,
+    );
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     _scrollController.dispose();
@@ -59,6 +73,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
+  void _setAlbumFilter(AlbumFilterType filter) {
+    setState(() => _albumFilter = filter);
+    ref
+        .read(storageServiceProvider)
+        .setString(AppConstants.keyLibraryAlbumFilter, filter.name);
+    _resetScrollPosition();
+  }
+
   void _clearSearch() {
     _searchController.clear();
     setState(() => _searchQuery = '');
@@ -66,11 +88,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _clearFilters() {
     _searchController.clear();
-    setState(() {
-      _searchQuery = '';
-      _albumFilter = AlbumFilterType.all;
-    });
-    _resetScrollPosition();
+    setState(() => _searchQuery = '');
+    _setAlbumFilter(AlbumFilterType.all);
   }
 
   List<Album> _filterAndSortAlbums(List<Album> albums) {
@@ -114,6 +133,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required ThemeData theme,
     required int? albumCount,
     required int? artistCount,
+    required int? unlistenedCount,
   }) {
     final isFiltered = _albumFilter != AlbumFilterType.all;
     final filterFg = isFiltered
@@ -167,15 +187,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 tooltip: 'Filter albums',
                 onSelected: (filter) {
                   if (filter == _albumFilter) return;
-                  setState(() => _albumFilter = filter);
-                  _resetScrollPosition();
+                  _setAlbumFilter(filter);
                 },
                 itemBuilder: (_) => [
                   for (final option in AlbumFilterType.values)
                     CheckedPopupMenuItem(
                       value: option,
                       checked: _albumFilter == option,
-                      child: Text(option.label),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(option.label),
+                          if (option == AlbumFilterType.unlistened &&
+                              unlistenedCount != null) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              '($unlistenedCount)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                 ],
                 child: Container(
@@ -295,6 +330,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       final albums? => _filterAndSortAlbums(albums),
       null => null,
     };
+    final unlistenedCount = switch (allAlbumsAsync.valueOrNull) {
+      final albums? => albums.where((a) => !a.listened).length,
+      null => null,
+    };
     final filteredArtists = switch (artistsAsync.valueOrNull) {
       final artists? => _filterAndSortArtists(artists),
       null => null,
@@ -378,6 +417,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   theme: theme,
                   albumCount: filteredAlbums?.length,
                   artistCount: filteredArtists?.length,
+                  unlistenedCount: unlistenedCount,
                 ),
               ),
               if (_viewType == LibraryViewType.albums)
@@ -387,6 +427,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         filteredAlbums ?? _filterAndSortAlbums(albums);
 
                     if (filtered.isEmpty) {
+                      final isCaughtUp =
+                          albums.isNotEmpty &&
+                          _albumFilter == AlbumFilterType.unlistened &&
+                          _searchQuery.isEmpty;
+                      if (isCaughtUp) {
+                        return _buildEmptyState(
+                          theme: theme,
+                          icon: Icons.task_alt_rounded,
+                          title: 'All Caught Up!',
+                          subtitle: 'You have listened to all albums in your collection.',
+                          clearLabel: 'Show all albums',
+                          onClear: _clearFilters,
+                        );
+                      }
                       return _buildEmptyState(
                         theme: theme,
                         icon: hasAlbumFilters

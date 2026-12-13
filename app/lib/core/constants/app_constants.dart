@@ -6,6 +6,7 @@ class AppConstants {
   static const String keyDownloadedAlbums = 'hoardlib_downloaded_albums_v1';
   static const String keyThemeMode = 'hoardlib_theme_mode';
   static const String keyAudioVolume = 'hoardlib_audio_volume';
+  static const String keyLibraryAlbumFilter = 'hoardlib_library_album_filter';
 
   // Default Server URL
   static const String defaultServerUrl = 'http://192.168.254.1:8080';

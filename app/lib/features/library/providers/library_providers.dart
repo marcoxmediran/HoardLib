@@ -11,14 +11,6 @@ final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
   return LibraryRepository(apiClient);
 });
 
-/// Fetches unlistened backlog albums from the server.
-final backlogAlbumsProvider = FutureProvider.autoDispose<List<Album>>((
-  ref,
-) async {
-  final repository = ref.watch(libraryRepositoryProvider);
-  return repository.getAlbums(listened: false);
-});
-
 /// Fetches all albums from the server.
 final allAlbumsProvider = FutureProvider.autoDispose<List<Album>>((ref) async {
   final repository = ref.watch(libraryRepositoryProvider);
@@ -76,7 +68,6 @@ class LibraryNotifier extends StateNotifier<AsyncValue<ScanSummary?>> {
         albumId,
         listened: explicitStatus,
       );
-      _ref.invalidate(backlogAlbumsProvider);
       _ref.invalidate(allAlbumsProvider);
       _ref.invalidate(artistsProvider);
       _ref.invalidate(albumDetailProvider(albumId));
@@ -88,7 +79,6 @@ class LibraryNotifier extends StateNotifier<AsyncValue<ScanSummary?>> {
 
   /// Invalidates all library and server status providers to force a refresh.
   void refreshLibrary() {
-    _ref.invalidate(backlogAlbumsProvider);
     _ref.invalidate(allAlbumsProvider);
     _ref.invalidate(artistsProvider);
     _ref.invalidate(serverStatusProvider);

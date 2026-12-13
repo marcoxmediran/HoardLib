@@ -83,7 +83,6 @@ void main() {
       ProviderScope(
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
-          backlogAlbumsProvider.overrideWith((ref) => Future.value([])),
           allAlbumsProvider.overrideWith((ref) => Future.value([])),
           artistsProvider.overrideWith((ref) => Future.value([])),
           serverStatusProvider.overrideWith((ref) => Future.value(true)),
@@ -101,7 +100,7 @@ void main() {
     expect(find.text('HoardLib'), findsOneWidget);
 
     expect(find.text('Offline'), findsOneWidget);
-    expect(find.text('Backlog'), findsOneWidget);
+    expect(find.text('Backlog'), findsNothing);
     expect(find.text('Library'), findsOneWidget);
     expect(find.text('Stats'), findsOneWidget);
     expect(find.text('Downloads'), findsNothing);
@@ -114,11 +113,6 @@ void main() {
 
     expect(find.text('Albums'), findsOneWidget);
     expect(find.text('Artists'), findsOneWidget);
-
-    await tester.tap(find.text('Backlog'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Backlog'), findsOneWidget);
 
     await tester.tap(find.text('Stats'));
     await tester.pumpAndSettle();
@@ -165,7 +159,6 @@ void main() {
             currentAlbumProvider.overrideWith(
               (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
             ),
-            backlogAlbumsProvider.overrideWith((ref) => Future.value([])),
             allAlbumsProvider.overrideWith((ref) => Future.value([])),
             artistsProvider.overrideWith((ref) => Future.value([])),
             serverStatusProvider.overrideWith((ref) => Future.value(true)),
@@ -281,7 +274,6 @@ void main() {
             currentAlbumProvider.overrideWith(
               (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
             ),
-            backlogAlbumsProvider.overrideWith((ref) => Future.value([])),
             allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
             albumDetailProvider(10)
                 .overrideWith((ref) => Future.value(testAlbum)),
@@ -374,7 +366,6 @@ void main() {
             currentAlbumProvider.overrideWith(
               (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
             ),
-            backlogAlbumsProvider.overrideWith((ref) => Future.value([])),
             allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
             albumDetailProvider(10)
                 .overrideWith((ref) => Future.value(testAlbum)),

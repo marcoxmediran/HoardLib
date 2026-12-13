@@ -3,7 +3,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/features/downloads/presentation/screens/downloads_screen.dart';
-import 'package:hoardlib/features/library/presentation/screens/backlog_screen.dart';
 import 'package:hoardlib/features/library/presentation/screens/library_screen.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
@@ -14,7 +13,7 @@ import 'package:hoardlib/features/settings/presentation/widgets/settings_dialog.
 import 'package:hoardlib/features/stats/presentation/screens/stats_screen.dart';
 import 'package:hoardlib/features/stats/providers/stats_providers.dart';
 
-/// Root navigation shell hosting Offline, Backlog, Library, and Stats tabs with the mini player dock.
+/// Root navigation shell hosting Offline, Library, and Stats tabs with the mini player dock.
 class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({super.key});
 
@@ -30,17 +29,16 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   bool _isQueueOpen = false;
 
   final List<GlobalKey<NavigatorState>> _navigatorKeys = List.generate(
-    4,
+    3,
     (_) => GlobalKey<NavigatorState>(),
   );
   late final List<NavigatorObserver> _navigatorObservers = List.generate(
-    4,
+    3,
     (_) => _TabNavigatorObserver(_handleTabRouteChanged),
   );
 
   final List<Widget> _screens = const [
     DownloadsScreen(),
-    BacklogScreen(),
     LibraryScreen(),
     StatsScreen(),
   ];
@@ -179,9 +177,6 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
 
   @override
   Widget build(BuildContext context) {
-    final backlogAsync = ref.watch(backlogAlbumsProvider);
-    final backlogCount = backlogAsync.valueOrNull?.length;
-
     final canPopCurrentTab = _canPopCurrentTab;
 
     return PopScope(
@@ -271,41 +266,18 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
                         setState(() => _currentIndex = index);
                       }
                     },
-                    destinations: [
-                      const NavigationDestination(
+                    destinations: const [
+                      NavigationDestination(
                         icon: Icon(Icons.offline_pin_outlined),
                         selectedIcon: Icon(Icons.offline_pin_rounded),
                         label: 'Offline',
                       ),
                       NavigationDestination(
-                        icon: Badge(
-                          isLabelVisible:
-                              backlogCount != null && backlogCount > 0,
-                          label: Text(
-                            backlogCount != null && backlogCount > 99
-                                ? '99+'
-                                : '${backlogCount ?? 0}',
-                          ),
-                          child: const Icon(Icons.playlist_play_rounded),
-                        ),
-                        selectedIcon: Badge(
-                          isLabelVisible:
-                              backlogCount != null && backlogCount > 0,
-                          label: Text(
-                            backlogCount != null && backlogCount > 99
-                                ? '99+'
-                                : '${backlogCount ?? 0}',
-                          ),
-                          child: const Icon(Icons.playlist_play_rounded),
-                        ),
-                        label: 'Backlog',
-                      ),
-                      const NavigationDestination(
                         icon: Icon(Icons.library_music_outlined),
                         selectedIcon: Icon(Icons.library_music_rounded),
                         label: 'Library',
                       ),
-                      const NavigationDestination(
+                      NavigationDestination(
                         icon: Icon(Icons.bar_chart_outlined),
                         selectedIcon: Icon(Icons.bar_chart_rounded),
                         label: 'Stats',

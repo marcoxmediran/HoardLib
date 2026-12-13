@@ -1,15 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoardlib/core/constants/app_constants.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
+import 'package:hoardlib/features/downloads/presentation/screens/downloads_screen.dart';
+import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
+import 'package:hoardlib/features/downloads/services/download_service.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/artist.dart';
-import 'package:hoardlib/features/library/presentation/screens/backlog_screen.dart';
 import 'package:hoardlib/features/library/presentation/screens/library_screen.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeDownloadedAlbumsNotifier extends DownloadedAlbumsNotifier {
+  _FakeDownloadedAlbumsNotifier(
+    List<Album> albums,
+    DownloadService service,
+    Ref ref,
+  ) : super(service, ref) {
+    state = albums;
+  }
+
+  @override
+  void loadDownloadedAlbums() {}
+}
 
 void main() {
   testWidgets(
@@ -256,7 +272,7 @@ void main() {
     );
   });
 
-  testWidgets('LibraryScreen aligns search bar top with BacklogScreen', (
+  testWidgets('LibraryScreen aligns search bar top with DownloadsScreen', (
     WidgetTester tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -277,21 +293,39 @@ void main() {
     await tester.pumpAndSettle();
     final librarySearchRect = tester.getRect(find.byType(TextField));
 
+    const offlineAlbum = Album(
+      id: 1,
+      title: 'Offline Album',
+      listened: false,
+      hasCover: false,
+      coverUrl: '',
+      downloadUrl: '',
+      artistName: 'Offline Artist',
+      artistId: 1,
+      isDownloaded: true,
+    );
+
     await tester.pumpWidget(
       ProviderScope(
-        key: const ValueKey('backlog_scope'),
+        key: const ValueKey('downloads_scope'),
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
-          backlogAlbumsProvider.overrideWith((ref) async => const []),
+          downloadedAlbumsProvider.overrideWith(
+            (ref) => _FakeDownloadedAlbumsNotifier(
+              const [offlineAlbum],
+              ref.watch(downloadServiceProvider),
+              ref,
+            ),
+          ),
         ],
-        child: const MaterialApp(home: Scaffold(body: BacklogScreen())),
+        child: const MaterialApp(home: Scaffold(body: DownloadsScreen())),
       ),
     );
     await tester.pumpAndSettle();
-    final backlogSearchRect = tester.getRect(find.byType(TextField));
+    final downloadsSearchRect = tester.getRect(find.byType(TextField));
 
-    expect(librarySearchRect.top, backlogSearchRect.top);
-    expect(librarySearchRect.height, backlogSearchRect.height);
+    expect(librarySearchRect.top, downloadsSearchRect.top);
+    expect(librarySearchRect.height, downloadsSearchRect.height);
   });
 
   testWidgets(
@@ -466,6 +500,82 @@ void main() {
         tester.getTopLeft(find.text('Backlog Artist')).dy,
         lessThan(tester.getTopLeft(find.text('Finished Artist')).dy),
       );
+    },
+  );
+
+  testWidgets(
+    'LibraryScreen persists album filter and shows All Caught Up when unlistened is empty',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      const albums = [
+        Album(
+          id: 1,
+          title: 'Completed Album',
+          listened: true,
+          hasCover: false,
+          coverUrl: '',
+          downloadUrl: '',
+          artistName: 'Artist One',
+          artistId: 1,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('first_mount'),
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            allAlbumsProvider.overrideWith((ref) async => albums),
+            artistsProvider.overrideWith((ref) async => const []),
+          ],
+          child: const MaterialApp(home: Scaffold(body: LibraryScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open filter menu and verify unlistened count (0) is displayed.
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+      expect(find.text('(0)'), findsOneWidget);
+
+      await tester.tap(find.text('Unlistened'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(
+        storageService.getString(AppConstants.keyLibraryAlbumFilter),
+        'unlistened',
+      );
+      expect(find.text('All Caught Up!'), findsOneWidget);
+      expect(find.text('Show all albums'), findsOneWidget);
+
+      // Mount a fresh LibraryScreen and verify persisted Unlistened filter is restored.
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('second_mount'),
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            allAlbumsProvider.overrideWith((ref) async => albums),
+            artistsProvider.overrideWith((ref) async => const []),
+          ],
+          child: const MaterialApp(home: Scaffold(body: LibraryScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('All Caught Up!'), findsOneWidget);
+
+      // Tapping Show all albums resets the persisted filter and reveals the album.
+      await tester.tap(find.text('Show all albums'));
+      await tester.pumpAndSettle();
+
+      expect(
+        storageService.getString(AppConstants.keyLibraryAlbumFilter),
+        'all',
+      );
+      expect(find.text('Completed Album'), findsOneWidget);
     },
   );
 }
