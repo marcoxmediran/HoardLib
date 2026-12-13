@@ -42,8 +42,6 @@ class StoryColorExtractor {
   static const int _sampleSize = 64;
   static const int _minAlpha = 128;
   static const double _minChromaticSaturation = 0.12;
-  static const double _minSecondaryHueDelta = 28.0;
-  static const double _minSecondaryPopulation = 0.02;
   static const Duration _decodeTimeout = Duration(seconds: 5);
 
   /// Decodes a downsampled [provider] and extracts an atmospheric [StoryPalette].
@@ -144,51 +142,37 @@ class StoryColorExtractor {
     candidates.sort((a, b) => b.score.compareTo(a.score));
     final primary = candidates.first.hsl;
 
-    var secondary = HSLColor.fromAHSL(
-      1.0,
-      (primary.hue + 18.0) % 360.0,
-      primary.saturation,
-      primary.lightness,
-    );
-    for (final candidate in candidates.skip(1)) {
-      if (candidate.populationFraction < _minSecondaryPopulation) continue;
-      if (_hueDelta(primary.hue, candidate.hsl.hue) >= _minSecondaryHueDelta) {
-        secondary = candidate.hsl;
-        break;
-      }
-    }
-
     final gradientTop = HSLColor.fromAHSL(
       1.0,
       primary.hue,
-      primary.saturation.clamp(0.35, 0.65),
-      (primary.lightness * 0.65).clamp(0.24, 0.36),
+      primary.saturation.clamp(0.32, 0.62),
+      (primary.lightness * 0.62).clamp(0.24, 0.32),
     ).toColor();
 
     final gradientMiddle = HSLColor.fromAHSL(
       1.0,
       primary.hue,
-      (primary.saturation * 0.85).clamp(0.28, 0.54),
-      (primary.lightness * 0.42).clamp(0.13, 0.20),
+      (primary.saturation * 0.88).clamp(0.28, 0.56),
+      (primary.lightness * 0.48).clamp(0.18, 0.24),
     ).toColor();
 
     final gradientBottom = HSLColor.fromAHSL(
       1.0,
-      secondary.hue,
-      (secondary.saturation * 0.78).clamp(0.22, 0.48),
-      (secondary.lightness * 0.25).clamp(0.06, 0.11),
+      primary.hue,
+      (primary.saturation * 0.82).clamp(0.24, 0.50),
+      (primary.lightness * 0.34).clamp(0.12, 0.16),
     ).toColor();
 
     final ambientGlow = HSLColor.fromAHSL(
-      0.24,
+      0.18,
       primary.hue,
-      primary.saturation.clamp(0.45, 0.72),
-      0.48,
+      primary.saturation.clamp(0.42, 0.68),
+      0.46,
     ).toColor();
 
     final cardSurface =
-        (Color.lerp(gradientBottom, Colors.black, 0.35) ?? gradientBottom)
-            .withValues(alpha: 0.58);
+        (Color.lerp(gradientMiddle, Colors.black, 0.30) ?? gradientMiddle)
+            .withValues(alpha: 0.44);
 
     return StoryPalette(
       gradientTop: gradientTop,
@@ -196,15 +180,10 @@ class StoryColorExtractor {
       gradientBottom: gradientBottom,
       ambientGlow: ambientGlow,
       cardSurface: cardSurface,
-      cardBorder: Colors.white.withValues(alpha: 0.12),
+      cardBorder: Colors.white.withValues(alpha: 0.16),
       onBackgroundPrimary: Colors.white,
       onBackgroundSecondary: Colors.white.withValues(alpha: 0.82),
       onBackgroundMuted: Colors.white.withValues(alpha: 0.60),
     );
-  }
-
-  static double _hueDelta(double hueA, double hueB) {
-    final diff = (hueA - hueB).abs();
-    return diff > 180.0 ? 360.0 - diff : diff;
   }
 }

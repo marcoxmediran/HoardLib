@@ -56,17 +56,17 @@ void main() {
 
       // Cyan/teal sits near 187° hue.
       expect((topHsl.hue - 187.0).abs(), lessThan(10.0));
-      expect(topHsl.lightness, inInclusiveRange(0.24, 0.36));
-      expect(bottomHsl.lightness, inInclusiveRange(0.06, 0.11));
+      expect(topHsl.lightness, inInclusiveRange(0.24, 0.32));
+      expect(bottomHsl.lightness, inInclusiveRange(0.12, 0.16));
 
       // All background stops must stay dark enough for white text legibility.
       expect(palette.gradientTop.computeLuminance(), lessThan(0.16));
-      expect(palette.gradientMiddle.computeLuminance(), lessThan(0.08));
-      expect(palette.gradientBottom.computeLuminance(), lessThan(0.04));
+      expect(palette.gradientMiddle.computeLuminance(), lessThan(0.10));
+      expect(palette.gradientBottom.computeLuminance(), lessThan(0.06));
     });
 
     test(
-      'picks distinct secondary hue when artwork has two vibrant colors',
+      'keeps gradient cohesive in single primary hue even on two-tone covers',
       () {
         final twoTone = _rgbaBuffer([
           (140, 40, 220, 255, 160), // Purple primary (~273°)
@@ -74,12 +74,19 @@ void main() {
         ]);
         final palette = extractor.extractFromRgbaBytes(twoTone);
 
-        final topHue = HSLColor.fromColor(palette.gradientTop).hue;
-        final bottomHue = HSLColor.fromColor(palette.gradientBottom).hue;
-        final diff = (topHue - bottomHue).abs();
-        final angularDiff = diff > 180 ? 360 - diff : diff;
+        final topHsl = HSLColor.fromColor(palette.gradientTop);
+        final midHsl = HSLColor.fromColor(palette.gradientMiddle);
+        final bottomHsl = HSLColor.fromColor(palette.gradientBottom);
 
-        expect(angularDiff, greaterThanOrEqualTo(28.0));
+        double angularDiff(double a, double b) {
+          final diff = (a - b).abs();
+          return diff > 180 ? 360 - diff : diff;
+        }
+
+        expect(angularDiff(topHsl.hue, midHsl.hue), lessThan(5.0));
+        expect(angularDiff(topHsl.hue, bottomHsl.hue), lessThan(5.0));
+        expect(topHsl.lightness, greaterThan(midHsl.lightness));
+        expect(midHsl.lightness, greaterThan(bottomHsl.lightness));
       },
     );
 
@@ -92,7 +99,7 @@ void main() {
       final palette = extractor.extractFromRgbaBytes(framedCover);
 
       final topHsl = HSLColor.fromColor(palette.gradientTop);
-      expect(topHsl.saturation, greaterThanOrEqualTo(0.35));
+      expect(topHsl.saturation, greaterThanOrEqualTo(0.32));
       expect(topHsl.hue > 330 || topHsl.hue < 20, isTrue);
     });
   });

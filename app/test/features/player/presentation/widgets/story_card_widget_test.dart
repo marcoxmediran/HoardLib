@@ -51,6 +51,7 @@ void main() {
       expect(find.text('Featured Artist'), findsOneWidget);
       expect(find.text('Midnight Signals • 2024'), findsOneWidget);
       expect(find.text('HoardLib'), findsOneWidget);
+      expect(find.text('FLAC'), findsOneWidget);
       expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
     },
   );
@@ -97,6 +98,7 @@ void main() {
       expect(find.text('Untitled B-Side'), findsOneWidget);
       expect(find.text('Main Album Artist'), findsOneWidget);
       expect(find.text('Timeless Tape'), findsOneWidget);
+      expect(find.text('MP3'), findsOneWidget);
       expect(find.textContaining('•'), findsNothing);
     },
   );

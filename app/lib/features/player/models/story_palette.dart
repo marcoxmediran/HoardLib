@@ -14,12 +14,12 @@ class const StoryPalette({
 }) {
   /// Neutral dark charcoal palette used for missing or monochrome artwork.
   static const StoryPalette fallback = StoryPalette(
-    gradientTop: Color(0xFF2C2C2E),
-    gradientMiddle: Color(0xFF18181A),
-    gradientBottom: Color(0xFF0C0C0E),
+    gradientTop: Color(0xFF28282A),
+    gradientMiddle: Color(0xFF1E1E20),
+    gradientBottom: Color(0xFF141416),
     ambientGlow: Color(0x18FFFFFF),
-    cardSurface: Color(0x94101012),
-    cardBorder: Color(0x1FFFFFFF),
+    cardSurface: Color(0x70161618),
+    cardBorder: Color(0x29FFFFFF),
     onBackgroundPrimary: Colors.white,
     onBackgroundSecondary: Color(0xD1FFFFFF),
     onBackgroundMuted: Color(0x99FFFFFF),

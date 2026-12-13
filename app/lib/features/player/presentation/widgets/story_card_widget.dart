@@ -44,9 +44,9 @@ class StoryCardWidget extends StatelessWidget {
             curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                stops: const [0.0, 0.48, 1.0],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0.0, 0.5, 1.0],
                 colors: [
                   palette.gradientTop,
                   palette.gradientMiddle,
@@ -74,7 +74,7 @@ class StoryCardWidget extends StatelessWidget {
                 curve: Curves.easeOutCubic,
                 decoration: BoxDecoration(
                   color: palette.cardSurface,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: palette.cardBorder),
                   boxShadow: [
                     BoxShadow(
@@ -92,7 +92,7 @@ class StoryCardWidget extends StatelessWidget {
                     children: [
                       Container(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(8),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withValues(alpha: 0.35),
@@ -102,7 +102,7 @@ class StoryCardWidget extends StatelessWidget {
                           ],
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(8),
                           child: AspectRatio(
                             aspectRatio: 1,
                             child: coverImageProvider != null
@@ -150,9 +150,7 @@ class StoryCardWidget extends StatelessWidget {
                           color: palette.onBackgroundMuted,
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      Container(height: 1, color: palette.cardBorder),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 20),
                       Row(
                         children: [
                           Image.asset(
@@ -177,6 +175,28 @@ class StoryCardWidget extends StatelessWidget {
                               color: palette.onBackgroundSecondary,
                             ),
                           ),
+                          const Spacer(),
+                          if (track.extension.trim().isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: palette.cardBorder),
+                              ),
+                              child: Text(
+                                track.extension.trim().toUpperCase(),
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.8,
+                                  color: palette.onBackgroundMuted,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ],
