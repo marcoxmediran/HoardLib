@@ -9,6 +9,7 @@ import 'package:hoardlib/core/network/api_client.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/features/downloads/models/download_item.dart';
 import 'package:hoardlib/features/library/models/album.dart';
+import 'package:hoardlib/features/library/models/track.dart';
 import 'package:path_provider/path_provider.dart';
 
 class const _ExtractZipArgs({
@@ -22,6 +23,16 @@ class const _ExtractedArchiveResult({
   required final Map<String, String> extractedFiles,
 });
 
+class const _ParsedExtractedFile({
+  required final String path,
+  required final String baseName,
+  required final String normalizedStem,
+  final int? trackNumber,
+  final String? title,
+  final String? normalizedTitle,
+  final String? extension,
+});
+
 _ExtractedArchiveResult _extractZipInIsolate(_ExtractZipArgs args) {
   return DownloadService._extractZipToDisk(
     args.zipPath,
@@ -32,6 +43,23 @@ _ExtractedArchiveResult _extractZipInIsolate(_ExtractZipArgs args) {
 
 /// Handles downloading, extracting, indexing, and deleting offline album archives.
 class DownloadService(final StorageService _storageService) {
+  static final RegExp _trackFileWithArtistPattern = RegExp(
+    r'^(\d+)\.?\s*(.+?)\s+-\s+(.+)\.(mp3|flac|m4a|aac|ogg|opus|wav)$',
+    caseSensitive: false,
+  );
+  static final RegExp _trackFilePattern = RegExp(
+    r'^(\d+)\.?\s*(.+)\.(mp3|flac|m4a|aac|ogg|opus|wav)$',
+    caseSensitive: false,
+  );
+  static final RegExp _coverFilePattern = RegExp(
+    r'^cover\.(jpg|jpeg|png|webp|gif|bmp)$',
+    caseSensitive: false,
+  );
+  static final RegExp _nonUnicodeWordPattern = RegExp(
+    r'[^\p{L}\p{N}]',
+    unicode: true,
+  );
+
   final Dio _downloadDio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
@@ -151,41 +179,10 @@ class DownloadService(final StorageService _storageService) {
         await tempZipFile.delete();
       }
 
-      final extractedFiles = extractionResult.extractedFiles;
-      final updatedTracks = album.tracks.map((track) {
-        String? matchedPath;
-        for (final entry in extractedFiles.entries) {
-          final fname = entry.key;
-          final sanitizedTitle = track.title.toLowerCase().replaceAll(
-            RegExp(r'[^a-z0-9]'),
-            '',
-          );
-          final sanitizedFname = fname.replaceAll(RegExp(r'[^a-z0-9]'), '');
-
-          if (sanitizedFname.contains(sanitizedTitle) ||
-              (track.trackNumber != null &&
-                  fname.startsWith(
-                    track.trackNumber.toString().padLeft(2, '0'),
-                  ))) {
-            matchedPath = entry.value;
-            break;
-          }
-        }
-        if (matchedPath == null && extractedFiles.isNotEmpty) {
-          final values = extractedFiles.values.toList()..sort();
-          final idx =
-              track.trackNumber != null &&
-                  track.trackNumber! - 1 < values.length &&
-                  track.trackNumber! - 1 >= 0
-              ? track.trackNumber! - 1
-              : 0;
-          if (idx < values.length) {
-            matchedPath = values[idx];
-          }
-        }
-
-        return track.copyWith(localFilePath: matchedPath);
-      }).toList();
+      final updatedTracks = matchExtractedFilesToTracks(
+        album.tracks,
+        extractionResult.extractedFiles,
+      );
 
       final updatedAlbum = album.copyWith(
         isDownloaded: true,
@@ -237,11 +234,11 @@ class DownloadService(final StorageService _storageService) {
         if (!file.isFile) continue;
 
         final filename = file.name;
-        final lowerName = filename.toLowerCase();
-        if (lowerName.endsWith('cover.jpg') ||
-            lowerName.endsWith('cover.jpeg') ||
-            lowerName.endsWith('cover.png')) {
-          final coverPath = '$albumDirPath/cover.jpg';
+        final baseName = _extractBaseName(filename);
+        final coverMatch = _coverFilePattern.firstMatch(baseName);
+        if (coverMatch != null) {
+          final coverExt = coverMatch.group(1)!.toLowerCase();
+          final coverPath = '$albumDirPath/cover.$coverExt';
           final output = OutputFileStream(coverPath);
           try {
             file.writeContent(output);
@@ -263,7 +260,7 @@ class DownloadService(final StorageService _storageService) {
           } finally {
             output.closeSync();
           }
-          extractedFiles[lowerName] = trackFile.path;
+          extractedFiles[filename] = trackFile.path;
         }
       }
     } finally {
@@ -273,6 +270,171 @@ class DownloadService(final StorageService _storageService) {
     return _ExtractedArchiveResult(
       localCoverPath: localCoverPath,
       extractedFiles: extractedFiles,
+    );
+  }
+
+  /// Matches extracted archive file paths to [tracks] using the server's filename conventions.
+  @visibleForTesting
+  static List<Track> matchExtractedFilesToTracks(
+    List<Track> tracks,
+    Map<String, String> extractedFiles,
+  ) {
+    if (tracks.isEmpty || extractedFiles.isEmpty) return tracks;
+
+    final candidates = [
+      for (final entry in extractedFiles.entries)
+        if (!_coverFilePattern.hasMatch(_extractBaseName(entry.key)))
+          _parseExtractedFile(entry.key, entry.value),
+    ];
+    if (candidates.isEmpty) return tracks;
+
+    final matchedPaths = List<String?>.filled(tracks.length, null);
+    final usedPaths = <String>{};
+
+    void runPass(
+      bool Function(Track track, _ParsedExtractedFile candidate) matches,
+    ) {
+      for (var i = 0; i < tracks.length; i++) {
+        if (matchedPaths[i] != null) continue;
+        final track = tracks[i];
+        final trackExt = track.extension.toLowerCase();
+        _ParsedExtractedFile? bestMatch;
+
+        for (final candidate in candidates) {
+          if (usedPaths.contains(candidate.path)) continue;
+          if (!matches(track, candidate)) continue;
+          if (bestMatch == null) {
+            bestMatch = candidate;
+            if (candidate.extension == trackExt) break;
+          } else if (candidate.extension == trackExt) {
+            bestMatch = candidate;
+            break;
+          }
+        }
+
+        if (bestMatch != null) {
+          matchedPaths[i] = bestMatch.path;
+          usedPaths.add(bestMatch.path);
+        }
+      }
+    }
+
+    // Pass 1: Exact trackNumber + case-insensitive title
+    runPass(
+      (track, candidate) =>
+          track.trackNumber != null &&
+          candidate.trackNumber == track.trackNumber &&
+          candidate.title?.toLowerCase() == track.title.trim().toLowerCase(),
+    );
+
+    // Pass 2: trackNumber + Unicode-normalized title
+    runPass((track, candidate) {
+      if (track.trackNumber == null ||
+          candidate.trackNumber != track.trackNumber) {
+        return false;
+      }
+      final normTitle = _normalizeUnicode(track.title);
+      return normTitle.isNotEmpty && candidate.normalizedTitle == normTitle;
+    });
+
+    // Pass 3: trackNumber only
+    runPass(
+      (track, candidate) =>
+          track.trackNumber != null &&
+          candidate.trackNumber == track.trackNumber,
+    );
+
+    // Pass 4: Unicode-safe title substring on stem (never match empty string)
+    runPass((track, candidate) {
+      final normTitle = _normalizeUnicode(track.title);
+      return normTitle.isNotEmpty &&
+          candidate.normalizedStem.contains(normTitle);
+    });
+
+    // Pass 5: Positional fallback
+    final sortedPaths = [for (final c in candidates) c.path]..sort();
+    for (var i = 0; i < tracks.length; i++) {
+      if (matchedPaths[i] != null) continue;
+      final trackNumber = tracks[i].trackNumber;
+      String? fallbackPath;
+      if (trackNumber != null) {
+        final idx = trackNumber - 1;
+        if (idx >= 0 &&
+            idx < sortedPaths.length &&
+            !usedPaths.contains(sortedPaths[idx])) {
+          fallbackPath = sortedPaths[idx];
+        }
+      }
+      fallbackPath ??= sortedPaths
+          .where((path) => !usedPaths.contains(path))
+          .firstOrNull;
+      if (fallbackPath != null) {
+        matchedPaths[i] = fallbackPath;
+        usedPaths.add(fallbackPath);
+      }
+    }
+
+    return [
+      for (var i = 0; i < tracks.length; i++)
+        tracks[i].copyWith(localFilePath: matchedPaths[i]),
+    ];
+  }
+
+  static String _extractBaseName(String entryName) {
+    final normalized = entryName.replaceAll('\\', '/');
+    for (final segment in normalized.split('/').reversed) {
+      if (segment.isNotEmpty) return segment;
+    }
+    return entryName;
+  }
+
+  static String _normalizeUnicode(String value) =>
+      value.toLowerCase().replaceAll(_nonUnicodeWordPattern, '');
+
+  static String _stripExtension(String baseName) {
+    final dotIndex = baseName.lastIndexOf('.');
+    return dotIndex > 0 ? baseName.substring(0, dotIndex) : baseName;
+  }
+
+  static _ParsedExtractedFile _parseExtractedFile(
+    String entryName,
+    String path,
+  ) {
+    final baseName = _extractBaseName(entryName);
+    final normalizedStem = _normalizeUnicode(_stripExtension(baseName));
+
+    final withArtistMatch = _trackFileWithArtistPattern.firstMatch(baseName);
+    if (withArtistMatch != null) {
+      final rawTitle = withArtistMatch.group(3)!.trim();
+      return _ParsedExtractedFile(
+        path: path,
+        baseName: baseName,
+        normalizedStem: normalizedStem,
+        trackNumber: int.tryParse(withArtistMatch.group(1)!),
+        title: rawTitle,
+        normalizedTitle: _normalizeUnicode(rawTitle),
+        extension: withArtistMatch.group(4)!.toLowerCase(),
+      );
+    }
+
+    final trackMatch = _trackFilePattern.firstMatch(baseName);
+    if (trackMatch != null) {
+      final rawTitle = trackMatch.group(2)!.trim();
+      return _ParsedExtractedFile(
+        path: path,
+        baseName: baseName,
+        normalizedStem: normalizedStem,
+        trackNumber: int.tryParse(trackMatch.group(1)!),
+        title: rawTitle,
+        normalizedTitle: _normalizeUnicode(rawTitle),
+        extension: trackMatch.group(3)!.toLowerCase(),
+      );
+    }
+
+    return _ParsedExtractedFile(
+      path: path,
+      baseName: baseName,
+      normalizedStem: normalizedStem,
     );
   }
 
