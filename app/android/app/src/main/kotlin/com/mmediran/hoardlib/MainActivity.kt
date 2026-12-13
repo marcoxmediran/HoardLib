@@ -134,16 +134,44 @@ class MainActivity : FlutterActivity() {
 
     private fun handleMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val controller = mediaController
-        if (controller == null) {
+        if (controller != null) {
+            dispatchMethodCall(controller, call, result)
+            return
+        }
+
+        val future = controllerFuture
+        if (future == null) {
             result.error("NO_CONTROLLER", "MediaController is not connected yet", null)
             return
         }
 
+        future.addListener(
+            {
+                val connected = mediaController
+                if (connected != null) {
+                    dispatchMethodCall(connected, call, result)
+                } else {
+                    result.error("NO_CONTROLLER", "MediaController failed to connect", null)
+                }
+            },
+            ContextCompat.getMainExecutor(this),
+        )
+    }
+
+    private fun dispatchMethodCall(
+        controller: MediaController,
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         when (call.method) {
+            "getPlaybackState" -> {
+                result.success(buildPlayerStateMap(controller))
+            }
             "setPlaylist" -> {
                 val items = call.argument<List<Map<String, Any?>>>("items").orEmpty()
                 val initialIndex = call.argument<Int>("initialIndex") ?: 0
                 val initialPositionMs = (call.argument<Number>("initialPositionMs") ?: 0).toLong()
+                val autoPlay = call.argument<Boolean>("autoPlay") ?: true
 
                 val mediaItems = items.map { item ->
                     val uri = item["uri"] as String
@@ -171,7 +199,10 @@ class MainActivity : FlutterActivity() {
 
                 controller.setMediaItems(mediaItems, initialIndex, initialPositionMs)
                 controller.prepare()
-                controller.play()
+                if (autoPlay) {
+                    controller.play()
+                }
+                emitPlayerState()
                 result.success(null)
             }
             "play" -> {
@@ -226,7 +257,10 @@ class MainActivity : FlutterActivity() {
     private fun emitPlayerState() {
         val controller = mediaController ?: return
         val sink = eventSink ?: return
+        sink.success(buildPlayerStateMap(controller))
+    }
 
+    private fun buildPlayerStateMap(controller: MediaController): Map<String, Any?> {
         val processingState = when (controller.playbackState) {
             Player.STATE_IDLE -> "idle"
             Player.STATE_BUFFERING -> "buffering"
@@ -243,18 +277,17 @@ class MainActivity : FlutterActivity() {
 
         val durationMs = controller.duration.takeIf { it > 0 && it != androidx.media3.common.C.TIME_UNSET }
 
-        sink.success(
-            mapOf(
-                "type" to "state",
-                "playing" to controller.isPlaying,
-                "processingState" to processingState,
-                "positionMs" to controller.currentPosition.coerceAtLeast(0L),
-                "bufferedPositionMs" to controller.bufferedPosition.coerceAtLeast(0L),
-                "durationMs" to durationMs,
-                "currentIndex" to controller.currentMediaItemIndex.takeIf { it >= 0 },
-                "shuffleModeEnabled" to controller.shuffleModeEnabled,
-                "loopMode" to loopMode,
-            ),
+        return mapOf(
+            "type" to "state",
+            "hasMediaItems" to (controller.mediaItemCount > 0),
+            "playing" to controller.isPlaying,
+            "processingState" to processingState,
+            "positionMs" to controller.currentPosition.coerceAtLeast(0L),
+            "bufferedPositionMs" to controller.bufferedPosition.coerceAtLeast(0L),
+            "durationMs" to durationMs,
+            "currentIndex" to controller.currentMediaItemIndex.takeIf { it >= 0 },
+            "shuffleModeEnabled" to controller.shuffleModeEnabled,
+            "loopMode" to loopMode,
         )
     }
 

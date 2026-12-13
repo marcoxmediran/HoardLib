@@ -27,6 +27,18 @@ class _FakeAudioPlayerService implements AudioPlayerService {
   List<Track> get currentPlaylist => _playlist;
 
   @override
+  int? get currentIndex => 0;
+
+  @override
+  Duration get currentPosition => Duration.zero;
+
+  @override
+  LoopMode get currentLoopMode => LoopMode.off;
+
+  @override
+  bool get shuffleModeEnabled => false;
+
+  @override
   AudioOutputStatus get currentAudioOutputStatus => const AudioOutputStatus();
 
   @override

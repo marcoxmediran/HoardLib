@@ -8,6 +8,7 @@ import 'package:hoardlib/features/library/presentation/screens/library_screen.da
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
 import 'package:hoardlib/features/player/presentation/widgets/mini_player_dock.dart';
+import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/server_status_badge.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/settings_dialog.dart';
 
@@ -64,6 +65,20 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
       duration: const Duration(milliseconds: 220),
       reverseDuration: const Duration(milliseconds: 180),
     )..addListener(_onPlayerSheetChanged);
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(audioControllerProvider).restoreLastPlayback();
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.inactive) {
+      ref.read(audioControllerProvider).saveCurrentPlaybackState();
+    }
   }
 
   void _onPlayerSheetChanged() {

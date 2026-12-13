@@ -41,6 +41,9 @@ class AudioPlayerService {
   Album? _currentAlbum;
   List<Track> _currentPlaylist = [];
   int? _currentIndex;
+  Duration _lastPosition = Duration.zero;
+  LoopMode _lastLoopMode = LoopMode.off;
+  bool _lastShuffleModeEnabled = false;
   PlayerState _lastPlayerState = const PlayerState(
     playing: false,
     processingState: ProcessingState.idle,
@@ -49,6 +52,10 @@ class AudioPlayerService {
 
   Album? get currentAlbum => _currentAlbum;
   List<Track> get currentPlaylist => _currentPlaylist;
+  int? get currentIndex => _currentIndex;
+  Duration get currentPosition => _lastPosition;
+  LoopMode get currentLoopMode => _lastLoopMode;
+  bool get shuffleModeEnabled => _lastShuffleModeEnabled;
   AudioOutputStatus get currentAudioOutputStatus => _lastOutputStatus;
 
   Stream<PlayerState> get playerStateStream => _playerStateController.stream;
@@ -70,10 +77,38 @@ class AudioPlayerService {
     return null;
   }
 
-  /// Loads [album] tracks as a playlist and starts playback at [initialIndex].
+  /// Queries the native Media3 controller for its current playback state.
+  Future<Map<String, dynamic>?> getNativePlaybackState() async {
+    try {
+      return await _methodChannel.invokeMapMethod<String, dynamic>(
+        'getPlaybackState',
+      );
+    } on MissingPluginException {
+      return null;
+    } catch (e) {
+      debugPrint('AudioPlayerService.getNativePlaybackState failed: $e');
+      return null;
+    }
+  }
+
+  /// Restores Flutter-side album and queue metadata without altering native playback.
+  void restoreAlbumState(Album album, {int? index}) {
+    if (album.tracks.isEmpty) return;
+    _currentAlbum = album;
+    _currentPlaylist = List.from(album.tracks);
+    if (index != null) {
+      final clampedIndex = index.clamp(0, _currentPlaylist.length - 1);
+      _currentIndex = clampedIndex;
+      _currentIndexController.add(clampedIndex);
+    }
+  }
+
+  /// Loads [album] tracks as a playlist and optionally starts playback at [initialIndex].
   Future<void> playAlbum({
     required Album album,
     int initialIndex = 0,
+    int initialPositionMs = 0,
+    bool autoPlay = true,
     required ApiClient apiClient,
   }) async {
     if (album.tracks.isEmpty) return;
@@ -103,14 +138,18 @@ class AudioPlayerService {
     ];
 
     final clampedIndex = initialIndex.clamp(0, items.length - 1);
+    final clampedPositionMs = initialPositionMs.clamp(0, 1 << 31);
     _currentIndex = clampedIndex;
     _currentIndexController.add(clampedIndex);
+    _lastPosition = Duration(milliseconds: clampedPositionMs);
+    _positionController.add(_lastPosition);
 
     try {
       await _methodChannel.invokeMethod<void>('setPlaylist', {
         'items': items,
         'initialIndex': clampedIndex,
-        'initialPositionMs': 0,
+        'initialPositionMs': clampedPositionMs,
+        'autoPlay': autoPlay,
       });
     } catch (e) {
       debugPrint('Error playing album: $e');
@@ -186,7 +225,8 @@ class AudioPlayerService {
     }
 
     final positionMs = (rawEvent['positionMs'] as num?)?.toInt() ?? 0;
-    _positionController.add(Duration(milliseconds: positionMs));
+    _lastPosition = Duration(milliseconds: positionMs);
+    _positionController.add(_lastPosition);
 
     final bufferedMs = (rawEvent['bufferedPositionMs'] as num?)?.toInt() ?? 0;
     _bufferedPositionController.add(Duration(milliseconds: bufferedMs));
@@ -203,6 +243,7 @@ class AudioPlayerService {
     }
 
     final shuffle = rawEvent['shuffleModeEnabled'] as bool? ?? false;
+    _lastShuffleModeEnabled = shuffle;
     _shuffleModeController.add(shuffle);
 
     final loopMode = switch (rawEvent['loopMode'] as String?) {
@@ -210,6 +251,7 @@ class AudioPlayerService {
       'all' => LoopMode.all,
       _ => LoopMode.off,
     };
+    _lastLoopMode = loopMode;
     _loopModeController.add(loopMode);
   }
 
