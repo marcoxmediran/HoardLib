@@ -11,8 +11,10 @@ import 'package:hoardlib/features/player/presentation/widgets/mini_player_dock.d
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/server_status_badge.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/settings_dialog.dart';
+import 'package:hoardlib/features/stats/presentation/screens/stats_screen.dart';
+import 'package:hoardlib/features/stats/providers/stats_providers.dart';
 
-/// Root navigation shell hosting Offline, Backlog, and Library tabs with the mini player dock.
+/// Root navigation shell hosting Offline, Backlog, Library, and Stats tabs with the mini player dock.
 class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({super.key});
 
@@ -28,11 +30,11 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   bool _isQueueOpen = false;
 
   final List<GlobalKey<NavigatorState>> _navigatorKeys = List.generate(
-    3,
+    4,
     (_) => GlobalKey<NavigatorState>(),
   );
   late final List<NavigatorObserver> _navigatorObservers = List.generate(
-    3,
+    4,
     (_) => _TabNavigatorObserver(_handleTabRouteChanged),
   );
 
@@ -40,6 +42,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     DownloadsScreen(),
     BacklogScreen(),
     LibraryScreen(),
+    StatsScreen(),
   ];
 
   bool get _canPopCurrentTab =>
@@ -67,6 +70,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     )..addListener(_onPlayerSheetChanged);
     Future.microtask(() {
       if (mounted) {
+        ref.read(playbackTrackerProvider).start();
         ref.read(audioControllerProvider).restoreLastPlayback();
       }
     });
@@ -77,6 +81,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.inactive) {
+      ref.read(playbackTrackerProvider).flush();
       ref.read(audioControllerProvider).saveCurrentPlaybackState();
     }
   }
@@ -299,6 +304,11 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
                         icon: Icon(Icons.library_music_outlined),
                         selectedIcon: Icon(Icons.library_music_rounded),
                         label: 'Library',
+                      ),
+                      const NavigationDestination(
+                        icon: Icon(Icons.bar_chart_outlined),
+                        selectedIcon: Icon(Icons.bar_chart_rounded),
+                        label: 'Stats',
                       ),
                     ],
                   ),

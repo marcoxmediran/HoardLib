@@ -5,6 +5,7 @@ import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
+import 'package:hoardlib/features/stats/providers/stats_providers.dart';
 
 /// Modal bottom sheet for server configuration, library scans, theme, and storage info.
 class SettingsDialog extends ConsumerStatefulWidget {
@@ -71,6 +72,7 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
     final themeMode = ref.watch(themeModeProvider);
     final storageUsageAsync = ref.watch(storageUsageProvider);
     final libraryState = ref.watch(libraryNotifierProvider);
+    final listeningHistoryAsync = ref.watch(listeningHistoryProvider);
 
     return DraggableScrollableSheet(
       initialChildSize: 0.85,
@@ -392,10 +394,61 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                   error: (_, _) => const Text('Storage info unavailable'),
                 ),
               ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.bar_chart_rounded),
+                title: const Text('Listening History'),
+                subtitle: listeningHistoryAsync.when(
+                  data: (events) {
+                    final count = events.length;
+                    final label = count == 1 ? 'play' : 'plays';
+                    return Text('$count recorded $label');
+                  },
+                  loading: () => const Text('Loading listening history...'),
+                  error: (_, _) => const Text('Listening history unavailable'),
+                ),
+                trailing: TextButton(
+                  onPressed:
+                      (listeningHistoryAsync.valueOrNull?.isNotEmpty ?? false)
+                      ? () => _confirmClearHistory(context)
+                      : null,
+                  child: const Text('Clear'),
+                ),
+              ),
             ],
           ),
         );
       },
     );
+  }
+
+  Future<void> _confirmClearHistory(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Clear Listening History?'),
+        content: const Text(
+          'This will permanently delete all locally recorded listening statistics.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    await ref.read(listeningHistoryProvider.notifier).clearHistory();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Listening history cleared')),
+      );
+    }
   }
 }

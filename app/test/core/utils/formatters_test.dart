@@ -31,5 +31,22 @@ void main() {
       expect(Formatters.formatTrackNumber(1), '01');
       expect(Formatters.formatTrackNumber(12), '12');
     });
+
+    test('formatListeningTime formats durations concisely', () {
+      expect(Formatters.formatListeningTime(Duration.zero), '0m');
+      expect(
+        Formatters.formatListeningTime(const Duration(seconds: 42)),
+        '42s',
+      );
+      expect(
+        Formatters.formatListeningTime(const Duration(minutes: 24)),
+        '24m',
+      );
+      expect(Formatters.formatListeningTime(const Duration(hours: 2)), '2h');
+      expect(
+        Formatters.formatListeningTime(const Duration(hours: 12, minutes: 35)),
+        '12h 35m',
+      );
+    });
   });
 }

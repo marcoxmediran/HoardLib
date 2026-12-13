@@ -16,6 +16,7 @@ import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:hoardlib/features/shell/presentation/main_shell_screen.dart';
+import 'package:hoardlib/features/stats/presentation/screens/stats_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAudioPlayerService implements AudioPlayerService {
@@ -102,6 +103,7 @@ void main() {
     expect(find.text('Offline'), findsOneWidget);
     expect(find.text('Backlog'), findsOneWidget);
     expect(find.text('Library'), findsOneWidget);
+    expect(find.text('Stats'), findsOneWidget);
     expect(find.text('Downloads'), findsNothing);
 
     // Offline tab is the initial screen.
@@ -117,6 +119,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Backlog'), findsOneWidget);
+
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StatsScreen), findsOneWidget);
+    expect(find.text('No Listening Stats Yet'), findsOneWidget);
   });
 
   testWidgets(

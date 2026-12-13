@@ -28,4 +28,15 @@ class Formatters {
     if (trackNumber == null) return '';
     return trackNumber.toString().padLeft(2, '0');
   }
+
+  /// Formats a listening [duration] into a concise Recap string (e.g. `45s`, `24m`, `12h 35m`).
+  static String formatListeningTime(Duration duration) {
+    if (duration.inSeconds <= 0) return '0m';
+    if (duration.inSeconds < 60) return '${duration.inSeconds}s';
+    if (duration.inMinutes < 60) return '${duration.inMinutes}m';
+
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    return minutes > 0 ? '${hours}h ${minutes}m' : '${hours}h';
+  }
 }
