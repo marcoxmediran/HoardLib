@@ -437,4 +437,103 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Share'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'PlayerScreen album header invokes onOpenAlbum cleanly without chevron',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+      Album? openedAlbum;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+            currentTrackLyricsProvider.overrideWith((ref) async => null),
+          ],
+          child: MaterialApp(
+            home: PlayerScreen(onOpenAlbum: (album) => openedAlbum = album),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final appBarFinder = find.byType(AppBar);
+      expect(
+        find.descendant(
+          of: appBarFinder,
+          matching: find.text('PLAYING FROM ALBUM'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: appBarFinder,
+          matching: find.text('Thumb Zone Record'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: appBarFinder,
+          matching: find.byIcon(Icons.chevron_right_rounded),
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: appBarFinder,
+          matching: find.text('Thumb Zone Record'),
+        ),
+      );
+      await tester.pump();
+
+      expect(openedAlbum, testAlbum);
+    },
+  );
+
+  testWidgets(
+    'PlayerScreen album header does not invoke onOpenAlbum when no album is loaded',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+      final fakeAudioService = _FakeAudioPlayerService(const []);
+      Album? openedAlbum;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith((ref) => CurrentAlbumNotifier()),
+            currentTrackLyricsProvider.overrideWith((ref) async => null),
+          ],
+          child: MaterialApp(
+            home: PlayerScreen(onOpenAlbum: (album) => openedAlbum = album),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('HoardLib'),
+        ),
+      );
+      await tester.pump();
+
+      expect(openedAlbum, isNull);
+    },
+  );
 }

@@ -5,6 +5,7 @@ import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
+import 'package:hoardlib/features/library/presentation/screens/album_detail_screen.dart';
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
 import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/widgets/lyrics_view.dart';
@@ -16,13 +17,21 @@ enum _PlayerSheetTab { queue, lyrics }
 
 /// Full-screen modal audio player with seek bar, playback controls, and queue sheet.
 class PlayerScreen extends ConsumerStatefulWidget {
-  const PlayerScreen({super.key, this.onClose, this.onQueueOpenChanged});
+  const PlayerScreen({
+    super.key,
+    this.onClose,
+    this.onQueueOpenChanged,
+    this.onOpenAlbum,
+  });
 
   /// Optional callback invoked when closing the player; defaults to popping the route.
   final VoidCallback? onClose;
 
   /// Optional callback invoked when the playing queue opens or closes.
   final ValueChanged<bool>? onQueueOpenChanged;
+
+  /// Optional callback invoked when the user taps the album header.
+  final ValueChanged<Album>? onOpenAlbum;
 
   @override
   ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
@@ -248,28 +257,55 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 else
                   const SizedBox(width: kToolbarHeight),
               ],
-              title: Column(
-                children: [
-                  Text(
-                    'PLAYING FROM ALBUM',
-                    style: TextStyle(
-                      fontSize: 10,
-                      letterSpacing: 1.2,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+              title: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: currentAlbum == null
+                    ? null
+                    : () {
+                        final onOpenAlbum = widget.onOpenAlbum;
+                        if (onOpenAlbum != null) {
+                          onOpenAlbum(currentAlbum);
+                        } else {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => AlbumDetailScreen(
+                                albumId: currentAlbum.id,
+                                initialAlbum: currentAlbum,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
                   ),
-                  Text(
-                    currentAlbum?.title ?? 'HoardLib',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'PLAYING FROM ALBUM',
+                        style: TextStyle(
+                          fontSize: 10,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.bold,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        currentAlbum?.title ?? 'HoardLib',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
               centerTitle: true,
             ),

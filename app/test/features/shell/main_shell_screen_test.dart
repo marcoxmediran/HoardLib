@@ -538,4 +538,85 @@ void main() {
       expect(tester.getTopLeft(find.byType(PlayerScreen)).dy, 0.0);
     },
   );
+
+  testWidgets(
+    'Tapping album header in PlayerScreen collapses player and opens AlbumDetailScreen',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      const testTrack = Track(
+        id: 1,
+        title: 'Header Nav Track',
+        trackNumber: 1,
+        fileSizeBytes: 5000000,
+        extension: 'flac',
+        streamUrl: '/tracks/1/stream',
+        artistName: 'Test Artist',
+      );
+      const testAlbum = Album(
+        id: 10,
+        title: 'Header Nav Album',
+        year: 2024,
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '/albums/10/download',
+        artistName: 'Test Artist',
+        artistId: 2,
+        tracks: [testTrack],
+      );
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+            allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
+            albumDetailProvider(10)
+                .overrideWith((ref) => Future.value(testAlbum)),
+            artistsProvider.overrideWith((ref) => Future.value([])),
+            serverStatusProvider.overrideWith((ref) => Future.value(true)),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme(),
+            darkTheme: AppTheme.darkTheme(),
+            home: const MainShellScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayerDock),
+          matching: find.text('Header Nav Track'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerScreen), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.descendant(
+            of: find.byType(PlayerScreen),
+            matching: find.byType(AppBar),
+          ),
+          matching: find.text('Header Nav Album'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(find.byType(AlbumDetailScreen), findsOneWidget);
+      expect(find.byType(MiniPlayerDock), findsOneWidget);
+    },
+  );
 }

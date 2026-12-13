@@ -3,6 +3,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/features/downloads/presentation/screens/downloads_screen.dart';
+import 'package:hoardlib/features/library/models/album.dart';
+import 'package:hoardlib/features/library/presentation/screens/album_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/screens/library_screen.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
@@ -154,6 +156,16 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
       0.0,
       duration: const Duration(milliseconds: 180),
       curve: Curves.fastOutSlowIn,
+    );
+  }
+
+  void _openAlbumFromPlayer(Album album) {
+    _collapsePlayer();
+    _navigatorKeys[_currentIndex].currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            AlbumDetailScreen(albumId: album.id, initialAlbum: album),
+      ),
     );
   }
 
@@ -330,6 +342,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
               onVerticalDragEnd: _handlePlayerDragEnd,
               child: PlayerScreen(
                 onClose: _collapsePlayer,
+                onOpenAlbum: _openAlbumFromPlayer,
                 onQueueOpenChanged: (isOpen) {
                   if (isOpen != _isQueueOpen) {
                     setState(() => _isQueueOpen = isOpen);
