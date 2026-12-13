@@ -1,18 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
+import 'package:hoardlib/core/widgets/collection_search_sliver.dart';
 import 'package:hoardlib/core/widgets/server_unreachable_view.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/album_sort.dart';
 import 'package:hoardlib/features/library/models/artist.dart';
+import 'package:hoardlib/features/library/models/artist_sort.dart';
 import 'package:hoardlib/features/library/presentation/screens/artist_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_sort_button.dart';
+import 'package:hoardlib/features/library/presentation/widgets/artist_sort_button.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
+import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 
 enum LibraryViewType { albums, artists }
 
-enum AlbumFilterType { all, unlistened, listened }
+enum AlbumFilterType {
+  all('All'),
+  unlistened('Unlistened'),
+  listened('Listened');
+
+  const AlbumFilterType(this.label);
+
+  final String label;
+}
 
 /// Displays the full music library with Albums and Artists views, search, and filters.
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -26,6 +39,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   LibraryViewType _viewType = LibraryViewType.albums;
   AlbumFilterType _albumFilter = AlbumFilterType.all;
   AlbumSort _albumSort = AlbumSort.title;
+  ArtistSort _artistSort = ArtistSort.name;
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _contentSliverKey = GlobalKey();
@@ -37,6 +51,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _resetScrollPosition() {
+    if (_scrollController.hasClients && _scrollController.offset > 0) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _searchQuery = '');
+  }
+
+  void _clearFilters() {
+    _searchController.clear();
+    setState(() {
+      _searchQuery = '';
+      _albumFilter = AlbumFilterType.all;
+    });
+    _resetScrollPosition();
   }
 
   List<Album> _filterAndSortAlbums(List<Album> albums) {
@@ -62,30 +96,223 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (_searchQuery.isEmpty) return true;
       return a.name.toLowerCase().contains(_searchQuery);
     }).toList();
-    filtered.sort((a, b) => AlphabeticalScrubber.compareLabels(a.name, b.name));
+    filtered.sort(_artistSort.compare);
     return filtered;
+  }
+
+  Album? _representativeAlbum(Artist artist) {
+    for (final album in artist.albums) {
+      final hasLocal =
+          album.localCoverPath != null && album.localCoverPath!.isNotEmpty;
+      final hasRemote = album.hasCover && album.coverUrl.isNotEmpty;
+      if (hasLocal || hasRemote) return album;
+    }
+    return artist.albums.isEmpty ? null : artist.albums.first;
+  }
+
+  Widget _buildControlBar({
+    required ThemeData theme,
+    required int? albumCount,
+    required int? artistCount,
+  }) {
+    final isFiltered = _albumFilter != AlbumFilterType.all;
+    final filterFg = isFiltered
+        ? theme.colorScheme.onSecondaryContainer
+        : theme.colorScheme.onSurfaceVariant;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: SizedBox(
+        height: 36,
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.5,
+                ),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _ViewToggleSegment(
+                    label: 'Albums',
+                    count: albumCount,
+                    selected: _viewType == LibraryViewType.albums,
+                    onTap: () {
+                      if (_viewType == LibraryViewType.albums) return;
+                      setState(() => _viewType = LibraryViewType.albums);
+                      _resetScrollPosition();
+                    },
+                  ),
+                  _ViewToggleSegment(
+                    label: 'Artists',
+                    count: artistCount,
+                    selected: _viewType == LibraryViewType.artists,
+                    onTap: () {
+                      if (_viewType == LibraryViewType.artists) return;
+                      setState(() => _viewType = LibraryViewType.artists);
+                      _resetScrollPosition();
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const Spacer(),
+            if (_viewType == LibraryViewType.albums)
+              PopupMenuButton<AlbumFilterType>(
+                initialValue: _albumFilter,
+                tooltip: 'Filter albums',
+                onSelected: (filter) {
+                  if (filter == _albumFilter) return;
+                  setState(() => _albumFilter = filter);
+                  _resetScrollPosition();
+                },
+                itemBuilder: (_) => [
+                  for (final option in AlbumFilterType.values)
+                    CheckedPopupMenuItem(
+                      value: option,
+                      checked: _albumFilter == option,
+                      child: Text(option.label),
+                    ),
+                ],
+                child: Container(
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: isFiltered
+                        ? theme.colorScheme.secondaryContainer
+                        : theme.colorScheme.surfaceContainerHighest.withValues(
+                            alpha: 0.5,
+                          ),
+                    borderRadius: BorderRadius.circular(10),
+                    border: isFiltered
+                        ? null
+                        : Border.all(
+                            color: theme.colorScheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.filter_list_rounded,
+                        size: 16,
+                        color: filterFg,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        _albumFilter.label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: isFiltered
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: filterFg,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        size: 18,
+                        color: filterFg,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState({
+    required ThemeData theme,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    String? clearLabel,
+    VoidCallback? onClear,
+  }) {
+    return SliverFillRemaining(
+      hasScrollBody: false,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 64,
+                color: theme.colorScheme.primary.withValues(alpha: 0.6),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (clearLabel != null && onClear != null) ...[
+                const SizedBox(height: 16),
+                FilledButton.tonalIcon(
+                  onPressed: onClear,
+                  icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
+                  label: Text(clearLabel),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final apiClient = ref.watch(apiClientProvider);
     final allAlbumsAsync = ref.watch(allAlbumsProvider);
     final artistsAsync = ref.watch(artistsProvider);
 
+    final filteredAlbums = switch (allAlbumsAsync.valueOrNull) {
+      final albums? => _filterAndSortAlbums(albums),
+      null => null,
+    };
+    final filteredArtists = switch (artistsAsync.valueOrNull) {
+      final artists? => _filterAndSortArtists(artists),
+      null => null,
+    };
+
     final itemLabels = switch (_viewType) {
-      LibraryViewType.albums => switch (allAlbumsAsync.valueOrNull) {
-        final albums? => _albumSort.scrubberLabels(
-          _filterAndSortAlbums(albums),
-        ),
+      LibraryViewType.albums => switch (filteredAlbums) {
+        final albums? => _albumSort.scrubberLabels(albums),
         null => const <String>[],
       },
-      LibraryViewType.artists => switch (artistsAsync.valueOrNull) {
-        final artists? => _filterAndSortArtists(
-          artists,
-        ).map((a) => a.name).toList(),
+      LibraryViewType.artists => switch (filteredArtists) {
+        final artists? => _artistSort.scrubberLabels(artists),
         null => const <String>[],
       },
     };
+
+    final hasAlbumFilters =
+        _searchQuery.isNotEmpty || _albumFilter != AlbumFilterType.all;
 
     return Scaffold(
       body: AlphabeticalScrubber(
@@ -94,7 +321,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         itemLabels: itemLabels,
         mode: _viewType == LibraryViewType.albums
             ? _albumSort.scrubberMode
-            : ScrubberMode.alphabetical,
+            : _artistSort.scrubberMode,
         isGrid: _viewType == LibraryViewType.albums && _isGridView,
         enabled: itemLabels.isNotEmpty,
         child: RefreshIndicator(
@@ -104,146 +331,75 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           },
           child: CustomScrollView(
             controller: _scrollController,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<LibraryViewType>(
-                          segments: const [
-                            ButtonSegment(
-                              value: LibraryViewType.albums,
-                              icon: Icon(Icons.album_rounded),
-                              label: Text('Albums'),
-                            ),
-                            ButtonSegment(
-                              value: LibraryViewType.artists,
-                              icon: Icon(Icons.person_rounded),
-                              label: Text('Artists'),
-                            ),
-                          ],
-                          selected: {_viewType},
-                          onSelectionChanged: (set) {
-                            setState(() => _viewType = set.first);
+              CollectionSearchSliver(
+                controller: _searchController,
+                hintText: _viewType == LibraryViewType.albums
+                    ? 'Search albums & artists'
+                    : 'Search artists',
+                searchQuery: _searchQuery,
+                onChanged: (val) =>
+                    setState(() => _searchQuery = val.trim().toLowerCase()),
+                onClear: _clearSearch,
+                trailing: _viewType == LibraryViewType.albums
+                    ? [
+                        AlbumSortMenuButton(
+                          sortBy: _albumSort,
+                          onSelected: (sort) {
+                            setState(() => _albumSort = sort);
+                            _resetScrollPosition();
                           },
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              onChanged: (val) => setState(
-                                () => _searchQuery = val.trim().toLowerCase(),
-                              ),
-                              decoration: InputDecoration(
-                                hintText: _viewType == LibraryViewType.albums
-                                    ? 'Search albums & artists'
-                                    : 'Search artists',
-                                prefixIcon: const Icon(
-                                  Icons.search_rounded,
-                                  size: 20,
-                                ),
-                                suffixIcon: _searchQuery.isNotEmpty
-                                    ? IconButton(
-                                        icon: const Icon(
-                                          Icons.clear_rounded,
-                                          size: 18,
-                                        ),
-                                        onPressed: () {
-                                          _searchController.clear();
-                                          setState(() => _searchQuery = '');
-                                        },
-                                      )
-                                    : null,
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                filled: true,
-                                fillColor: theme
-                                    .colorScheme
-                                    .surfaceContainerHighest
-                                    .withValues(alpha: 0.5),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide.none,
-                                ),
-                              ),
-                            ),
+                        IconButton.filledTonal(
+                          icon: Icon(
+                            _isGridView
+                                ? Icons.view_list_rounded
+                                : Icons.grid_view_rounded,
                           ),
-                          if (_viewType == LibraryViewType.albums) ...[
-                            const SizedBox(width: 8),
-                            AlbumSortMenuButton(
-                              sortBy: _albumSort,
-                              onSelected: (sort) =>
-                                  setState(() => _albumSort = sort),
-                            ),
-                            IconButton.filledTonal(
-                              icon: Icon(
-                                _isGridView
-                                    ? Icons.view_list_rounded
-                                    : Icons.grid_view_rounded,
-                              ),
-                              tooltip: _isGridView
-                                  ? 'Switch to List'
-                                  : 'Switch to Grid',
-                              onPressed: () =>
-                                  setState(() => _isGridView = !_isGridView),
-                            ),
-                          ],
-                        ],
-                      ),
-                      if (_viewType == LibraryViewType.albums) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            ChoiceChip(
-                              label: const Text('All'),
-                              selected: _albumFilter == AlbumFilterType.all,
-                              onSelected: (_) => setState(
-                                () => _albumFilter = AlbumFilterType.all,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            ChoiceChip(
-                              label: const Text('Unlistened'),
-                              selected:
-                                  _albumFilter == AlbumFilterType.unlistened,
-                              onSelected: (_) => setState(
-                                () => _albumFilter = AlbumFilterType.unlistened,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            ChoiceChip(
-                              label: const Text('Listened'),
-                              selected:
-                                  _albumFilter == AlbumFilterType.listened,
-                              onSelected: (_) => setState(
-                                () => _albumFilter = AlbumFilterType.listened,
-                              ),
-                            ),
-                          ],
+                          tooltip: _isGridView
+                              ? 'Switch to List'
+                              : 'Switch to Grid',
+                          onPressed: () =>
+                              setState(() => _isGridView = !_isGridView),
+                        ),
+                      ]
+                    : [
+                        ArtistSortMenuButton(
+                          sortBy: _artistSort,
+                          onSelected: (sort) {
+                            setState(() => _artistSort = sort);
+                            _resetScrollPosition();
+                          },
                         ),
                       ],
-                    ],
-                  ),
+                bottomHeight: 44,
+                bottom: _buildControlBar(
+                  theme: theme,
+                  albumCount: filteredAlbums?.length,
+                  artistCount: filteredArtists?.length,
                 ),
               ),
               if (_viewType == LibraryViewType.albums)
                 allAlbumsAsync.when(
                   data: (albums) {
-                    final filtered = _filterAndSortAlbums(albums);
+                    final filtered =
+                        filteredAlbums ?? _filterAndSortAlbums(albums);
 
                     if (filtered.isEmpty) {
-                      return const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(child: Text('No albums found')),
+                      return _buildEmptyState(
+                        theme: theme,
+                        icon: hasAlbumFilters
+                            ? Icons.search_off_rounded
+                            : Icons.library_music_rounded,
+                        title: hasAlbumFilters
+                            ? 'No matching albums'
+                            : 'No Albums Yet',
+                        subtitle: hasAlbumFilters
+                            ? 'Try adjusting your search or filter.'
+                            : 'Scan your music library on the server to see albums here.',
+                        clearLabel: hasAlbumFilters ? 'Clear filters' : null,
+                        onClear: hasAlbumFilters ? _clearFilters : null,
                       );
                     }
 
@@ -294,12 +450,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               else
                 artistsAsync.when(
                   data: (artists) {
-                    final filtered = _filterAndSortArtists(artists);
+                    final filtered =
+                        filteredArtists ?? _filterAndSortArtists(artists);
 
                     if (filtered.isEmpty) {
-                      return const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(child: Text('No artists found')),
+                      final hasSearch = _searchQuery.isNotEmpty;
+                      return _buildEmptyState(
+                        theme: theme,
+                        icon: hasSearch
+                            ? Icons.search_off_rounded
+                            : Icons.person_off_rounded,
+                        title: hasSearch
+                            ? 'No matching artists'
+                            : 'No Artists Yet',
+                        subtitle: hasSearch
+                            ? 'Try adjusting your search query.'
+                            : 'Scan your music library on the server to see artists here.',
+                        clearLabel: hasSearch ? 'Clear search' : null,
+                        onClear: hasSearch ? _clearSearch : null,
                       );
                     }
 
@@ -311,20 +479,37 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         final listenedCount = artist.albums
                             .where((a) => a.listened)
                             .length;
+                        final allListened =
+                            albumsCount > 0 && listenedCount == albumsCount;
+                        final coverAlbum = _representativeAlbum(artist);
+                        final resolvedCoverUrl =
+                            coverAlbum != null && coverAlbum.coverUrl.isNotEmpty
+                            ? apiClient.resolveUrl(coverAlbum.coverUrl)
+                            : null;
 
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 4,
                           ),
-                          leading: CircleAvatar(
-                            backgroundColor: theme.colorScheme.primaryContainer,
-                            foregroundColor:
-                                theme.colorScheme.onPrimaryContainer,
-                            child: const Icon(Icons.person_rounded),
+                          leading: ClipOval(
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: AlbumCoverImage(
+                                localCoverPath: coverAlbum?.localCoverPath,
+                                hasCover: coverAlbum?.hasCover ?? false,
+                                resolvedCoverUrl: resolvedCoverUrl,
+                                fallbackIcon: Icons.person_rounded,
+                                fallbackIconSize: 22,
+                                showLoadingSpinner: false,
+                              ),
+                            ),
                           ),
                           title: Text(
                             artist.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           subtitle: Text(
@@ -334,7 +519,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (allListened) ...[
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 16,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              const Icon(Icons.chevron_right_rounded),
+                            ],
+                          ),
                           onTap: () {
                             Navigator.push(
                               context,
@@ -361,6 +559,69 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ),
               const SliverToBoxAdapter(child: SizedBox(height: 80)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ViewToggleSegment extends StatelessWidget {
+  const _ViewToggleSegment({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int? count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textColor = selected
+        ? theme.colorScheme.onSecondaryContainer
+        : theme.colorScheme.onSurfaceVariant;
+    final countColor = selected
+        ? theme.colorScheme.onSecondaryContainer.withValues(alpha: 0.75)
+        : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75);
+
+    return Material(
+      color: selected
+          ? theme.colorScheme.secondaryContainer
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: textColor,
+                ),
+              ),
+              if (count != null) ...[
+                const SizedBox(width: 5),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: countColor,
+                  ),
+                ),
+              ],
             ],
           ),
         ),

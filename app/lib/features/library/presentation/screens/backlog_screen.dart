@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
+import 'package:hoardlib/core/widgets/collection_search_sliver.dart';
 import 'package:hoardlib/core/widgets/server_unreachable_view.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/album_sort.dart';
@@ -64,71 +65,33 @@ class _BacklogScreenState extends ConsumerState<BacklogScreen> {
           },
           child: CustomScrollView(
             controller: _scrollController,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (val) => setState(
-                            () => _searchQuery = val.trim().toLowerCase(),
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Search backlog albums & artists',
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 20,
-                            ),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(
-                                      Icons.clear_rounded,
-                                      size: 18,
-                                    ),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  )
-                                : null,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            filled: true,
-                            fillColor: theme.colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.5),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      AlbumSortMenuButton(
-                        sortBy: _sortBy,
-                        onSelected: (sort) => setState(() => _sortBy = sort),
-                      ),
-                      IconButton.filledTonal(
-                        icon: Icon(
-                          _isGridView
-                              ? Icons.view_list_rounded
-                              : Icons.grid_view_rounded,
-                        ),
-                        tooltip: _isGridView
-                            ? 'Switch to List'
-                            : 'Switch to Grid',
-                        onPressed: () =>
-                            setState(() => _isGridView = !_isGridView),
-                      ),
-                    ],
+              CollectionSearchSliver(
+                controller: _searchController,
+                hintText: 'Search backlog albums & artists',
+                searchQuery: _searchQuery,
+                onChanged: (val) =>
+                    setState(() => _searchQuery = val.trim().toLowerCase()),
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+                trailing: [
+                  AlbumSortMenuButton(
+                    sortBy: _sortBy,
+                    onSelected: (sort) => setState(() => _sortBy = sort),
                   ),
-                ),
+                  IconButton.filledTonal(
+                    icon: Icon(
+                      _isGridView
+                          ? Icons.view_list_rounded
+                          : Icons.grid_view_rounded,
+                    ),
+                    tooltip: _isGridView ? 'Switch to List' : 'Switch to Grid',
+                    onPressed: () => setState(() => _isGridView = !_isGridView),
+                  ),
+                ],
               ),
               backlogAsync.when(
                 data: (albums) {

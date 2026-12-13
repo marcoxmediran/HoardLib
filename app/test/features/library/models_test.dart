@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/artist.dart';
+import 'package:hoardlib/features/library/models/artist_sort.dart';
 import 'package:hoardlib/features/library/models/scan_summary.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 
@@ -151,6 +153,82 @@ void main() {
       expect(summary.tracksScanned, 4120);
       expect(summary.durationMs, 1450);
       expect(summary.status, 'SUCCESS');
+    });
+  });
+
+  group('ArtistSort Tests', () {
+    const album1 = Album(
+      id: 1,
+      title: 'A1',
+      listened: true,
+      hasCover: false,
+      coverUrl: '',
+      downloadUrl: '',
+      artistName: 'Alpha',
+      artistId: 1,
+    );
+    const album2 = Album(
+      id: 2,
+      title: 'A2',
+      listened: false,
+      hasCover: false,
+      coverUrl: '',
+      downloadUrl: '',
+      artistName: 'Beta',
+      artistId: 2,
+    );
+    const album3 = Album(
+      id: 3,
+      title: 'A3',
+      listened: true,
+      hasCover: false,
+      coverUrl: '',
+      downloadUrl: '',
+      artistName: 'Gamma',
+      artistId: 3,
+    );
+
+    const alpha = Artist(id: 1, name: 'Alpha', albums: [album1, album3]);
+    const beta = Artist(id: 2, name: 'Beta', albums: [album2]);
+    const gamma = Artist(
+      id: 3,
+      name: 'Gamma',
+      albums: [album2, album2, album1],
+    );
+
+    test('compare sorts by name, albumCount, and unlistenedCount', () {
+      final byName = [gamma, beta, alpha]..sort(ArtistSort.name.compare);
+      expect(byName.map((a) => a.name).toList(), ['Alpha', 'Beta', 'Gamma']);
+      expect(ArtistSort.name.scrubberMode, ScrubberMode.alphabetical);
+
+      final byAlbums = [beta, alpha, gamma]
+        ..sort(ArtistSort.albumCount.compare);
+      expect(byAlbums.map((a) => a.name).toList(), ['Gamma', 'Alpha', 'Beta']);
+      expect(ArtistSort.albumCount.scrubberMode, ScrubberMode.exact);
+
+      final byUnlistened = [alpha, beta, gamma]
+        ..sort(ArtistSort.unlistenedCount.compare);
+      expect(byUnlistened.map((a) => a.name).toList(), [
+        'Gamma',
+        'Beta',
+        'Alpha',
+      ]);
+      expect(ArtistSort.unlistenedCount.scrubberMode, ScrubberMode.exact);
+    });
+
+    test('scrubberLabels matches sort mode', () {
+      final artists = [gamma, alpha, beta];
+      expect(ArtistSort.name.scrubberLabels(artists), [
+        'Gamma',
+        'Alpha',
+        'Beta',
+      ]);
+      expect(ArtistSort.albumCount.scrubberLabels(artists), ['3', '2', '1']);
+      expect(ArtistSort.unlistenedCount.scrubberLabels(artists), [
+        '2',
+        '0',
+        '1',
+      ]);
     });
   });
 }

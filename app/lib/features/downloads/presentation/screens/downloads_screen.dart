@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
+import 'package:hoardlib/core/widgets/collection_search_sliver.dart';
 import 'package:hoardlib/features/downloads/models/download_item.dart';
 import 'package:hoardlib/features/downloads/presentation/widgets/active_download_card.dart';
 import 'package:hoardlib/features/downloads/presentation/widgets/delete_offline_album_dialog.dart';
@@ -78,73 +79,36 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         enabled: filteredAlbums.isNotEmpty,
         child: CustomScrollView(
           controller: _scrollController,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
             if (downloadedAlbums.isNotEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (val) => setState(
-                            () => _searchQuery = val.trim().toLowerCase(),
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Search offline music',
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 20,
-                            ),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(
-                                      Icons.clear_rounded,
-                                      size: 18,
-                                    ),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  )
-                                : null,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            filled: true,
-                            fillColor: theme.colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.5),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      AlbumSortMenuButton(
-                        sortBy: _sortBy,
-                        tooltip: 'Sort offline music',
-                        onSelected: (sort) => setState(() => _sortBy = sort),
-                      ),
-                      IconButton.filledTonal(
-                        icon: Icon(
-                          _showAlbumArt
-                              ? Icons.view_list_rounded
-                              : Icons.grid_view_rounded,
-                        ),
-                        tooltip: _showAlbumArt
-                            ? 'Compact List'
-                            : 'Show Album Art',
-                        onPressed: () =>
-                            setState(() => _showAlbumArt = !_showAlbumArt),
-                      ),
-                    ],
+              CollectionSearchSliver(
+                controller: _searchController,
+                hintText: 'Search offline music',
+                searchQuery: _searchQuery,
+                onChanged: (val) =>
+                    setState(() => _searchQuery = val.trim().toLowerCase()),
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+                trailing: [
+                  AlbumSortMenuButton(
+                    sortBy: _sortBy,
+                    tooltip: 'Sort offline music',
+                    onSelected: (sort) => setState(() => _sortBy = sort),
                   ),
-                ),
+                  IconButton.filledTonal(
+                    icon: Icon(
+                      _showAlbumArt
+                          ? Icons.view_list_rounded
+                          : Icons.grid_view_rounded,
+                    ),
+                    tooltip: _showAlbumArt ? 'Compact List' : 'Show Album Art',
+                    onPressed: () =>
+                        setState(() => _showAlbumArt = !_showAlbumArt),
+                  ),
+                ],
               ),
             if (activeList.isNotEmpty) ...[
               SliverToBoxAdapter(
