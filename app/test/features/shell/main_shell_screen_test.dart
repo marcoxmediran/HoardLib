@@ -12,6 +12,7 @@ import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
 import 'package:hoardlib/features/player/presentation/widgets/mini_player_dock.dart';
+import 'package:hoardlib/features/player/presentation/widgets/share_story_sheet.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
@@ -428,6 +429,113 @@ void main() {
       // PlayerScreen should collapse first, leaving AlbumDetailScreen open.
       expect(find.byType(PlayerScreen), findsNothing);
       expect(find.byType(AlbumDetailScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Android predictive back gesture dismisses ShareStorySheet without sliding PlayerScreen',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      const testTrack = Track(
+        id: 1,
+        title: 'Story Back Track',
+        trackNumber: 1,
+        fileSizeBytes: 5000000,
+        extension: 'flac',
+        streamUrl: '/tracks/1/stream',
+        artistName: 'Test Artist',
+      );
+      const testAlbum = Album(
+        id: 10,
+        title: 'Story Back Album',
+        year: 2024,
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '/albums/10/download',
+        artistName: 'Test Artist',
+        artistId: 2,
+        tracks: [testTrack],
+      );
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+            allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
+            artistsProvider.overrideWith((ref) => Future.value([])),
+            serverStatusProvider.overrideWith((ref) => Future.value(true)),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme(),
+            darkTheme: AppTheme.darkTheme(),
+            home: const MainShellScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayerDock),
+          matching: find.text('Story Back Track'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerScreen), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byIcon(Icons.share_rounded),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ShareStorySheet), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(PlayerScreen)).dy, 0.0);
+
+      Future<void> sendBackGesture(String method, [Object? args]) async {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          SystemChannels.backGesture.name,
+          SystemChannels.backGesture.codec.encodeMethodCall(
+            MethodCall(method, args),
+          ),
+          (_) {},
+        );
+      }
+
+      await sendBackGesture('startBackGesture', <String, Object?>{
+        'touchOffset': <double>[10.0, 300.0],
+        'progress': 0.0,
+        'swipeEdge': 0,
+      });
+      await sendBackGesture('updateBackGestureProgress', <String, Object?>{
+        'touchOffset': <double>[150.0, 300.0],
+        'progress': 0.5,
+        'swipeEdge': 0,
+      });
+      await tester.pump();
+
+      // PlayerScreen must not slide down while ShareStorySheet is open above it.
+      expect(tester.getTopLeft(find.byType(PlayerScreen)).dy, 0.0);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ShareStorySheet), findsNothing);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(PlayerScreen)).dy, 0.0);
     },
   );
 }

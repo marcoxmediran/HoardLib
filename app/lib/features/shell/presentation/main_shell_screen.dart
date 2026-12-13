@@ -27,6 +27,10 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   late final AnimationController _playerSheetController;
   bool _isPlayerOpen = false;
   bool _isQueueOpen = false;
+  bool _isHandlingPlayerBackGesture = false;
+
+  bool get _hasModalRouteAbove =>
+      mounted && Navigator.of(context, rootNavigator: true).canPop();
 
   final List<GlobalKey<NavigatorState>> _navigatorKeys = List.generate(
     3,
@@ -102,15 +106,19 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
 
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
-    if (backEvent.isButtonEvent || !_isPlayerOpen) {
+    if (backEvent.isButtonEvent || !_isPlayerOpen || _hasModalRouteAbove) {
+      _isHandlingPlayerBackGesture = false;
       return false;
     }
+    _isHandlingPlayerBackGesture = true;
     return true;
   }
 
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
-    if (!_isPlayerOpen || _isQueueOpen) return;
+    if (!_isHandlingPlayerBackGesture || !_isPlayerOpen || _isQueueOpen) {
+      return;
+    }
     _playerSheetController.value = (1.0 - backEvent.progress * 0.35).clamp(
       0.65,
       1.0,
@@ -119,12 +127,16 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
 
   @override
   void handleCancelBackGesture() {
+    if (!_isHandlingPlayerBackGesture) return;
+    _isHandlingPlayerBackGesture = false;
     if (!_isPlayerOpen || _isQueueOpen) return;
     _expandPlayer();
   }
 
   @override
   void handleCommitBackGesture() {
+    if (!_isHandlingPlayerBackGesture) return;
+    _isHandlingPlayerBackGesture = false;
     if (!_isPlayerOpen) return;
     Navigator.of(context).maybePop();
   }
