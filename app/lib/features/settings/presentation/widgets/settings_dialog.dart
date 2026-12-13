@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/constants/app_constants.dart';
+import 'package:hoardlib/core/utils/error_formatter.dart';
 import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
@@ -303,7 +304,9 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                                           context,
                                         ).showSnackBar(
                                           SnackBar(
-                                            content: Text('Scan failed: $err'),
+                                            content: Text(
+                                              'Scan failed: ${AppErrorFormatter.format(err)}',
+                                            ),
                                           ),
                                         );
                                       }

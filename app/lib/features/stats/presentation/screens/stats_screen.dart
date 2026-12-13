@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/core/utils/error_formatter.dart';
+import 'package:hoardlib/core/widgets/app_error_view.dart';
 import 'package:hoardlib/features/library/presentation/screens/artist_detail_screen.dart';
 import 'package:hoardlib/features/stats/models/listening_stats.dart';
 import 'package:hoardlib/features/stats/models/stats_time_range.dart';
@@ -72,14 +74,18 @@ class StatsScreen extends ConsumerWidget {
           Expanded(
             child: statsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Failed to load listening stats: $error',
-                    textAlign: TextAlign.center,
-                  ),
+              error: (error, _) => AppErrorView(
+                icon: Icons.error_outline_rounded,
+                iconColor: theme.colorScheme.error,
+                title: 'Could Not Load Stats',
+                message: AppErrorFormatter.format(
+                  error,
+                  fallback: 'Unable to read your local listening history.',
                 ),
+                actionLabel: 'Retry',
+                actionIcon: Icons.refresh_rounded,
+                onAction: () =>
+                    ref.read(listeningHistoryProvider.notifier).reload(),
               ),
               data: (stats) {
                 if (stats.isEmpty) {

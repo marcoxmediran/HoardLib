@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/core/utils/error_formatter.dart';
 import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/core/widgets/album_cover_image.dart';
+import 'package:hoardlib/core/widgets/app_error_view.dart';
+import 'package:hoardlib/core/widgets/server_unreachable_view.dart';
 import 'package:hoardlib/features/downloads/models/download_item.dart';
 import 'package:hoardlib/features/downloads/presentation/widgets/delete_offline_album_dialog.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
@@ -46,27 +49,34 @@ class AlbumDetailScreen extends ConsumerWidget {
     }
 
     if (album == null) {
+      final error = albumAsync.error;
       return Scaffold(
         appBar: AppBar(),
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.error_outline_rounded,
-                size: 48,
-                color: Colors.redAccent,
+        body: AppErrorFormatter.isNotFound(error)
+            ? AppErrorView(
+                icon: Icons.album_outlined,
+                title: 'Album Not Found',
+                message: 'This album is no longer in your HoardLib library.',
+                actionLabel: 'Go Back',
+                actionIcon: Icons.arrow_back_rounded,
+                onAction: () => Navigator.of(context).maybePop(),
+              )
+            : AppErrorFormatter.isNetworkError(error)
+            ? ServerUnreachableView(
+                onRetry: () => ref.invalidate(albumDetailProvider(albumId)),
+              )
+            : AppErrorView(
+                icon: Icons.error_outline_rounded,
+                iconColor: theme.colorScheme.error,
+                title: 'Could Not Load Album',
+                message: AppErrorFormatter.format(
+                  error,
+                  fallback: 'This album could not be loaded.',
+                ),
+                actionLabel: 'Retry',
+                actionIcon: Icons.refresh_rounded,
+                onAction: () => ref.invalidate(albumDetailProvider(albumId)),
               ),
-              const SizedBox(height: 12),
-              const Text('Album not found'),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: () => ref.invalidate(albumDetailProvider(albumId)),
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
       );
     }
 

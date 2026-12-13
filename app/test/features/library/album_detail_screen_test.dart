@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -187,4 +188,74 @@ void main() {
       );
     },
   );
+
+  testWidgets('shows friendly Album Not Found view on HTTP 404', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storageService = StorageService(prefs);
+    final requestOptions = RequestOptions(path: '/api/albums/999');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          albumDetailProvider(999).overrideWith(
+            (ref) => Future.error(
+              DioException(
+                requestOptions: requestOptions,
+                type: DioExceptionType.badResponse,
+                response: Response<dynamic>(
+                  requestOptions: requestOptions,
+                  statusCode: 404,
+                ),
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: AlbumDetailScreen(albumId: 999)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Album Not Found'), findsOneWidget);
+    expect(
+      find.text('This album is no longer in your HoardLib library.'),
+      findsOneWidget,
+    );
+    expect(find.text('Go Back'), findsOneWidget);
+    expect(find.textContaining('DioException'), findsNothing);
+  });
+
+  testWidgets('shows ServerUnreachableView on album network error', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storageService = StorageService(prefs);
+    final requestOptions = RequestOptions(path: '/api/albums/888');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          albumDetailProvider(888).overrideWith(
+            (ref) => Future.error(
+              DioException(
+                requestOptions: requestOptions,
+                type: DioExceptionType.connectionError,
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: AlbumDetailScreen(albumId: 888)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
+    expect(find.text('Cannot reach HoardLib Server'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+  });
 }

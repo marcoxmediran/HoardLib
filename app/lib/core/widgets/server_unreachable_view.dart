@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hoardlib/core/widgets/app_error_view.dart';
 
 /// Shared error state shown when the HoardLib server cannot be reached.
 class ServerUnreachableView extends StatelessWidget {
@@ -9,39 +10,14 @@ class ServerUnreachableView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.cloud_off_rounded,
-              size: 54,
-              color: Colors.redAccent,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Cannot reach HoardLib Server',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Check your network and server URL in Settings.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Retry'),
-            ),
-          ],
-        ),
-      ),
+    return AppErrorView(
+      icon: Icons.cloud_off_rounded,
+      iconColor: Colors.redAccent,
+      title: 'Cannot reach HoardLib Server',
+      message: 'Check your network and server URL in Settings.',
+      actionLabel: 'Retry',
+      actionIcon: Icons.refresh_rounded,
+      onAction: onRetry,
     );
   }
 }

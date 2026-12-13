@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/core/utils/error_formatter.dart';
+import 'package:hoardlib/core/widgets/app_error_view.dart';
+import 'package:hoardlib/core/widgets/server_unreachable_view.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 
@@ -25,7 +28,11 @@ class ArtistDetailScreen extends ConsumerWidget {
         data: (artist) {
           final albums = artist.albums;
           if (albums.isEmpty) {
-            return const Center(child: Text('No albums found for this artist'));
+            return const AppErrorView(
+              icon: Icons.album_outlined,
+              title: 'No Albums Found',
+              message: 'This artist currently has no albums in your library.',
+            );
           }
 
           final listenedCount = albums.where((a) => a.listened).length;
@@ -80,25 +87,35 @@ class ArtistDetailScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.error_outline_rounded,
-                size: 48,
-                color: Colors.redAccent,
-              ),
-              const SizedBox(height: 12),
-              Text('Error loading artist: $err'),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: () => ref.invalidate(artistDetailProvider(artistId)),
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
+        error: (err, _) {
+          if (AppErrorFormatter.isNotFound(err)) {
+            return AppErrorView(
+              icon: Icons.person_off_rounded,
+              title: 'Artist Not Found',
+              message: 'This artist is no longer in your HoardLib library.',
+              actionLabel: 'Go Back',
+              actionIcon: Icons.arrow_back_rounded,
+              onAction: () => Navigator.of(context).maybePop(),
+            );
+          }
+          if (AppErrorFormatter.isNetworkError(err)) {
+            return ServerUnreachableView(
+              onRetry: () => ref.invalidate(artistDetailProvider(artistId)),
+            );
+          }
+          return AppErrorView(
+            icon: Icons.error_outline_rounded,
+            iconColor: theme.colorScheme.error,
+            title: 'Could Not Load Artist',
+            message: AppErrorFormatter.format(
+              err,
+              fallback: 'Unable to load this artist right now.',
+            ),
+            actionLabel: 'Retry',
+            actionIcon: Icons.refresh_rounded,
+            onAction: () => ref.invalidate(artistDetailProvider(artistId)),
+          );
+        },
       ),
     );
   }
