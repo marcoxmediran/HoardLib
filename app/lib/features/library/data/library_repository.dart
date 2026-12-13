@@ -5,6 +5,9 @@ import 'package:hoardlib/features/library/models/scan_summary.dart';
 
 /// Repository responsible for fetching and mutating music library data via [ApiClient].
 class LibraryRepository(final ApiClient _apiClient) {
+  /// Generous timeout for full server-side library scans on large collections.
+  static const Duration scanReceiveTimeout = Duration(minutes: 5);
+
   /// Fetches all artists in the library.
   Future<List<Artist>> getArtists() async {
     final response = await _apiClient.get('/api/artists');
@@ -59,7 +62,10 @@ class LibraryRepository(final ApiClient _apiClient) {
 
   /// Triggers a full server-side library scan.
   Future<ScanSummary> triggerScan() async {
-    final response = await _apiClient.post('/api/library/scan');
+    final response = await _apiClient.post(
+      '/api/library/scan',
+      receiveTimeout: scanReceiveTimeout,
+    );
     return ScanSummary.fromJson(response.data as Map<String, dynamic>);
   }
 }
