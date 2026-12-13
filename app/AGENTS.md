@@ -19,7 +19,7 @@ flutter test
 ## Architecture (Feature-First)
 The project follows a **feature-first** structure under `lib/`:
 
-- `lib/core/` — Shared app-wide infrastructure (`constants/`, `network/`, `storage/`, `theme/`, `utils/`, `widgets/`).
+- `lib/core/` — Shared app-wide infrastructure (`constants/`, `network/`, `storage/`, `story/`, `theme/`, `utils/`, `widgets/`).
   - **Dependency rule**: `core/` must never import from `features/`.
 - `lib/features/` — Self-contained feature modules:
   - `library/` — `models/`, `data/` (`LibraryRepository`), `providers/`, `presentation/screens/`, `presentation/widgets/`

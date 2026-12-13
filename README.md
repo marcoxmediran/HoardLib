@@ -16,6 +16,7 @@ A self-hosted music streaming and backlog tracker for my local music library, bu
 
 - **Backlog tracking**: Filter by listened/unlistened albums and mark albums as listened.
 - **Listening statistics & Recap**: Tracks both offline and streamed playback locally on-device with total listening time, top artists, top albums, and top tracks filterable across Last 7 Days, Last 30 Days, 3/6 Months, This Year, Last Year, All Time, and custom date ranges.
+- **Story sharing**: Export 9:16 (`1080×1920`) story cards for the currently playing song (album-art adaptive dark gradient) or your listening Recap (always-light layout with solid color presets, total minutes, top 3 albums, top 5 artists, and top 5 songs).
 - **Audio streaming**: Streams MP3, FLAC, M4A/AAC, OGG, OPUS, and WAV with HTTP Range seeking.
 - **Offline downloads**: Streams albums as uncompressed ZIPs and extracts them on-device for offline playback.
 - **Background playback**: Lock-screen media controls, notifications, and live audio output details (USB DAC detection, sample rate, and bit depth) via a native Android Media3 (`ExoPlayer` + `MediaSessionService`) engine.
