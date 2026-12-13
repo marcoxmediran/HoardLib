@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/core/story/story_palette.dart';
+import 'package:hoardlib/core/story/story_providers.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
-import 'package:hoardlib/features/player/models/story_palette.dart';
 import 'package:hoardlib/features/player/presentation/widgets/story_card_widget.dart';
-import 'package:hoardlib/features/player/providers/audio_providers.dart';
 
 /// Opens a modal bottom sheet previewing the 9:16 story card for [track] and [album].
 Future<void> showShareStorySheet({
@@ -98,8 +98,8 @@ class _ShareStorySheetState extends ConsumerState<ShareStorySheet> {
       final pngBytes = await shareService.captureWidget(_cardKey);
       await shareService.shareStoryImage(
         pngBytes: pngBytes,
-        trackTitle: widget.track.title,
-        artistName: widget.track.resolveArtistName(widget.album.artistName),
+        subject:
+            '${widget.track.title} — ${widget.track.resolveArtistName(widget.album.artistName)}',
       );
     } catch (_) {
       if (mounted) {

@@ -38,33 +38,36 @@ class StoryShareService {
   /// Writes [pngBytes] to a temporary cache file and invokes the native share UI.
   Future<void> shareStoryImage({
     required Uint8List pngBytes,
-    required String trackTitle,
-    required String artistName,
+    required String subject,
+    String filePrefix = _filePrefix,
   }) async {
     final tempDir = await getTemporaryDirectory();
-    await _cleanupStaleStoryFiles(tempDir);
+    await _cleanupStaleStoryFiles(tempDir, filePrefix);
 
     final file = File(
-      '${tempDir.path}/$_filePrefix${DateTime.now().millisecondsSinceEpoch}.png',
+      '${tempDir.path}/$filePrefix${DateTime.now().millisecondsSinceEpoch}.png',
     );
     await file.writeAsBytes(pngBytes, flush: true);
 
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'image/png')],
-        subject: '$trackTitle — $artistName',
+        subject: subject,
       ),
     );
   }
 
-  Future<void> _cleanupStaleStoryFiles(Directory tempDir) async {
+  Future<void> _cleanupStaleStoryFiles(
+    Directory tempDir,
+    String filePrefix,
+  ) async {
     try {
       await for (final entity in tempDir.list(followLinks: false)) {
         if (entity is! File) continue;
         final fileName = entity.uri.pathSegments.isNotEmpty
             ? entity.uri.pathSegments.last
             : '';
-        if (fileName.startsWith(_filePrefix) && fileName.endsWith('.png')) {
+        if (fileName.startsWith(filePrefix) && fileName.endsWith('.png')) {
           try {
             await entity.delete();
           } catch (_) {

@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:hoardlib/features/player/models/story_palette.dart';
+import 'package:hoardlib/core/story/story_palette.dart';
 
 class _ColorBucket {
   int count = 0;

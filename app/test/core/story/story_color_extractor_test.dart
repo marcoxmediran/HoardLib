@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hoardlib/features/player/models/story_palette.dart';
-import 'package:hoardlib/features/player/services/story_color_extractor.dart';
+import 'package:hoardlib/core/story/story_color_extractor.dart';
+import 'package:hoardlib/core/story/story_palette.dart';
 
 Uint8List _rgbaBuffer(List<(int r, int g, int b, int a, int count)> segments) {
   final bytes = BytesBuilder(copy: false);

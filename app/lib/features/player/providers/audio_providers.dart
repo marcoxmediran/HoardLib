@@ -10,8 +10,6 @@ import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
 import 'package:hoardlib/features/player/services/lyrics_service.dart';
 import 'package:hoardlib/features/player/services/playback_state_store.dart';
-import 'package:hoardlib/features/player/services/story_color_extractor.dart';
-import 'package:hoardlib/features/player/services/story_share_service.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 
 /// Provides the singleton [AudioPlayerService] and disposes it with the container.
@@ -309,13 +307,3 @@ final currentTrackLyricsProvider = FutureProvider.autoDispose<LyricsData?>((
   final service = ref.watch(lyricsServiceProvider);
   return service.loadLyrics(track);
 });
-
-/// Provides [StoryColorExtractor] for extracting album-art palettes for story cards.
-final storyColorExtractorProvider = Provider<StoryColorExtractor>(
-  (ref) => const StoryColorExtractor(),
-);
-
-/// Provides [StoryShareService] for capturing and sharing story card images.
-final storyShareServiceProvider = Provider<StoryShareService>(
-  (ref) => const StoryShareService(),
-);

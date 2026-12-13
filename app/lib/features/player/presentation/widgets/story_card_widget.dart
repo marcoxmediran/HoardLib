@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
-import 'package:hoardlib/features/player/models/story_palette.dart';
+import 'package:hoardlib/core/story/story_palette.dart';
 
 /// Fixed 9:16 story card layout showing album art, track metadata, and HoardLib branding.
 class StoryCardWidget extends StatelessWidget {

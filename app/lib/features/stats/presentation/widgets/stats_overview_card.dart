@@ -11,10 +11,12 @@ class StatsOverviewCard extends ConsumerWidget {
     super.key,
     required this.stats,
     this.onTopArtistTap,
+    this.onShareTap,
   });
 
   final ListeningStats stats;
   final VoidCallback? onTopArtistTap;
+  final VoidCallback? onShareTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -30,18 +32,37 @@ class StatsOverviewCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'RECAP • ${stats.dateRangeLabel.toUpperCase()}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                letterSpacing: 1.1,
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.primary,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'RECAP • ${stats.dateRangeLabel.toUpperCase()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 1.1,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+                if (onShareTap != null)
+                  IconButton(
+                    icon: const Icon(Icons.share_rounded, size: 18),
+                    tooltip: 'Share Recap',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    color: theme.colorScheme.primary,
+                    onPressed: onShareTap,
+                  ),
+              ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,

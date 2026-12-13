@@ -5,6 +5,7 @@ import 'package:hoardlib/core/widgets/app_error_view.dart';
 import 'package:hoardlib/features/library/presentation/screens/artist_detail_screen.dart';
 import 'package:hoardlib/features/stats/models/listening_stats.dart';
 import 'package:hoardlib/features/stats/models/stats_time_range.dart';
+import 'package:hoardlib/features/stats/presentation/widgets/share_stats_story_sheet.dart';
 import 'package:hoardlib/features/stats/presentation/widgets/stats_overview_card.dart';
 import 'package:hoardlib/features/stats/presentation/widgets/stats_time_range_bar.dart';
 import 'package:hoardlib/features/stats/presentation/widgets/top_albums_section.dart';
@@ -124,6 +125,8 @@ class _PopulatedStatsView extends StatelessWidget {
       children: [
         StatsOverviewCard(
           stats: stats,
+          onShareTap: () =>
+              showShareStatsStorySheet(context: context, stats: stats),
           onTopArtistTap: topArtist != null && topArtist.artistId > 0
               ? () {
                   Navigator.push(

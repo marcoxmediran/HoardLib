@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
-import 'package:hoardlib/features/player/models/story_palette.dart';
+import 'package:hoardlib/core/story/story_palette.dart';
 import 'package:hoardlib/features/player/presentation/widgets/story_card_widget.dart';
 
 void main() {

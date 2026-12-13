@@ -7,7 +7,9 @@ import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/core/theme/app_theme.dart';
 import 'package:hoardlib/features/stats/models/play_event.dart';
 import 'package:hoardlib/features/stats/presentation/screens/stats_screen.dart';
+import 'package:hoardlib/features/stats/presentation/widgets/share_stats_story_sheet.dart';
 import 'package:hoardlib/features/stats/presentation/widgets/stats_overview_card.dart';
+import 'package:hoardlib/features/stats/presentation/widgets/stats_story_card_widget.dart';
 import 'package:hoardlib/features/stats/providers/stats_providers.dart';
 import 'package:hoardlib/features/stats/services/listening_history_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,6 +63,7 @@ void main() {
 
     expect(find.text('No Listening Stats Yet'), findsOneWidget);
     expect(find.byType(StatsOverviewCard), findsNothing);
+    expect(find.byTooltip('Share Recap'), findsNothing);
   });
 
   testWidgets('displays Recap metrics, filters time ranges, and toggles sort', (
@@ -153,5 +156,23 @@ void main() {
       matching: find.text('Artist Beta'),
     );
     expect(topArtistCard, findsOneWidget);
+
+    // Share Recap button opens the story preview sheet with solid color picker.
+    final shareButton = find.byTooltip('Share Recap');
+    expect(shareButton, findsOneWidget);
+    await tester.tap(shareButton);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ShareStatsStorySheet), findsOneWidget);
+    expect(find.byType(StatsStoryCardWidget), findsOneWidget);
+
+    // Selecting another solid theme swatch updates the rendered card theme.
+    await tester.tap(find.byTooltip('Blush'));
+    await tester.pumpAndSettle();
+
+    final cardWidget = tester.widget<StatsStoryCardWidget>(
+      find.byType(StatsStoryCardWidget),
+    );
+    expect(cardWidget.theme.id, 'blush');
   });
 }
