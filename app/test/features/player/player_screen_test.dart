@@ -7,6 +7,7 @@ import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
 import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
+import 'package:hoardlib/features/player/presentation/widgets/share_story_sheet.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -393,6 +394,47 @@ void main() {
       expect(find.byIcon(Icons.bluetooth_audio_rounded), findsOneWidget);
       expect(find.text('990 kbps'), findsNothing);
       expect(find.byIcon(Icons.speed_rounded), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'PlayerScreen shows share button in AppBar and opens ShareStorySheet',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+            currentTrackLyricsProvider.overrideWith((ref) async => null),
+          ],
+          child: const MaterialApp(home: PlayerScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final shareIconFinder = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byIcon(Icons.share_rounded),
+      );
+      expect(shareIconFinder, findsOneWidget);
+
+      await tester.tap(shareIconFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ShareStorySheet), findsOneWidget);
+      expect(find.text('Share to Story'), findsOneWidget);
+      expect(find.text('Thumb Zone Record • 2024'), findsOneWidget);
+      expect(find.text('HoardLib'), findsWidgets);
+      expect(find.widgetWithText(FilledButton, 'Share'), findsOneWidget);
     },
   );
 }

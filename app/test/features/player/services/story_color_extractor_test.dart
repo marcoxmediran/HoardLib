@@ -1,0 +1,99 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hoardlib/features/player/models/story_palette.dart';
+import 'package:hoardlib/features/player/services/story_color_extractor.dart';
+
+Uint8List _rgbaBuffer(List<(int r, int g, int b, int a, int count)> segments) {
+  final bytes = BytesBuilder(copy: false);
+  for (final (r, g, b, a, count) in segments) {
+    for (var i = 0; i < count; i++) {
+      bytes.add([r, g, b, a]);
+    }
+  }
+  return bytes.toBytes();
+}
+
+void main() {
+  const extractor = StoryColorExtractor();
+
+  group('StoryColorExtractor', () {
+    test('returns fallback for empty or short byte buffers', () {
+      expect(
+        extractor.extractFromRgbaBytes(Uint8List(0)),
+        StoryPalette.fallback,
+      );
+      expect(
+        extractor.extractFromRgbaBytes(Uint8List.fromList([255, 0, 0])),
+        StoryPalette.fallback,
+      );
+    });
+
+    test('returns fallback for fully transparent or grayscale images', () {
+      final transparent = _rgbaBuffer([(220, 40, 40, 0, 64)]);
+      final grayscale = _rgbaBuffer([
+        (240, 240, 240, 255, 32),
+        (120, 120, 120, 255, 32),
+        (20, 20, 20, 255, 32),
+      ]);
+
+      expect(
+        extractor.extractFromRgbaBytes(transparent),
+        StoryPalette.fallback,
+      );
+      expect(extractor.extractFromRgbaBytes(grayscale), StoryPalette.fallback);
+    });
+
+    test('extracts matching hue and clamps dark luminance for vivid cover', () {
+      final vividTeal = _rgbaBuffer([(0, 188, 212, 255, 256)]);
+      final palette = extractor.extractFromRgbaBytes(vividTeal);
+
+      expect(palette, isNot(StoryPalette.fallback));
+
+      final topHsl = HSLColor.fromColor(palette.gradientTop);
+      final bottomHsl = HSLColor.fromColor(palette.gradientBottom);
+
+      // Cyan/teal sits near 187° hue.
+      expect((topHsl.hue - 187.0).abs(), lessThan(10.0));
+      expect(topHsl.lightness, inInclusiveRange(0.24, 0.36));
+      expect(bottomHsl.lightness, inInclusiveRange(0.06, 0.11));
+
+      // All background stops must stay dark enough for white text legibility.
+      expect(palette.gradientTop.computeLuminance(), lessThan(0.16));
+      expect(palette.gradientMiddle.computeLuminance(), lessThan(0.08));
+      expect(palette.gradientBottom.computeLuminance(), lessThan(0.04));
+    });
+
+    test(
+      'picks distinct secondary hue when artwork has two vibrant colors',
+      () {
+        final twoTone = _rgbaBuffer([
+          (140, 40, 220, 255, 160), // Purple primary (~273°)
+          (240, 120, 30, 255, 96), // Warm orange secondary (~26°)
+        ]);
+        final palette = extractor.extractFromRgbaBytes(twoTone);
+
+        final topHue = HSLColor.fromColor(palette.gradientTop).hue;
+        final bottomHue = HSLColor.fromColor(palette.gradientBottom).hue;
+        final diff = (topHue - bottomHue).abs();
+        final angularDiff = diff > 180 ? 360 - diff : diff;
+
+        expect(angularDiff, greaterThanOrEqualTo(28.0));
+      },
+    );
+
+    test('prefers vibrant accent over dominant white or black border', () {
+      final framedCover = _rgbaBuffer([
+        (250, 250, 250, 255, 300), // White border
+        (10, 10, 10, 255, 300), // Black background
+        (220, 45, 70, 255, 120), // Crimson centerpiece (~351°)
+      ]);
+      final palette = extractor.extractFromRgbaBytes(framedCover);
+
+      final topHsl = HSLColor.fromColor(palette.gradientTop);
+      expect(topHsl.saturation, greaterThanOrEqualTo(0.35));
+      expect(topHsl.hue > 330 || topHsl.hue < 20, isTrue);
+    });
+  });
+}

@@ -8,6 +8,7 @@ import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
 import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/widgets/lyrics_view.dart';
+import 'package:hoardlib/features/player/presentation/widgets/share_story_sheet.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 
@@ -227,7 +228,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
                 onPressed: widget.onClose ?? () => Navigator.pop(context),
               ),
-              actions: const [SizedBox(width: kToolbarHeight)],
+              actions: [
+                if (currentTrack != null && currentAlbum != null)
+                  SizedBox(
+                    width: kToolbarHeight,
+                    child: IconButton(
+                      icon: const Icon(Icons.share_rounded),
+                      tooltip: 'Share song',
+                      onPressed: () {
+                        showShareStorySheet(
+                          context: context,
+                          track: currentTrack,
+                          album: currentAlbum,
+                          resolvedCoverUrl: resolvedCoverUrl,
+                        );
+                      },
+                    ),
+                  )
+                else
+                  const SizedBox(width: kToolbarHeight),
+              ],
               title: Column(
                 children: [
                   Text(
