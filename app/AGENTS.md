@@ -1,7 +1,7 @@
 # HoardLib Flutter App — Agent Guide
 
 ## Project Overview
-HoardLib is a Flutter client for browsing a self-hosted music library, managing an unlistened album backlog, downloading/extracting album zip archives for offline playback, and streaming or playing audio via native Android Media3 (`ExoPlayer`, `MediaSessionService`, and `org.jellyfin.media3:media3-ffmpeg-decoder`).
+HoardLib is a Flutter client for browsing a self-hosted music library, managing an unlistened album backlog, downloading/extracting album zip archives for offline playback, tracking local listening statistics (Recap), and streaming or playing audio via native Android Media3 (`ExoPlayer`, `MediaSessionService`, and `org.jellyfin.media3:media3-ffmpeg-decoder`).
 
 ## Environment & Commands
 - **SDK**: Dart `^3.13.0` (Flutter `3.47.2+`)
@@ -27,6 +27,7 @@ The project follows a **feature-first** structure under `lib/`:
   - `player/` — `services/` (`AudioPlayerService`), `providers/`, `presentation/screens/`, `presentation/widgets/`
   - `settings/` — `providers/`, `presentation/widgets/`
   - `shell/` — `presentation/` (`MainShellScreen`)
+  - `stats/` — `models/`, `services/` (`ListeningHistoryStore`, `PlaybackTracker`, `StatsAggregator`), `providers/`, `presentation/screens/`, `presentation/widgets/`
 - `test/` — Mirrors `lib/` (`test/core/...`, `test/features/...`).
 
 ## Code Conventions & Dart 3.13 Idioms
