@@ -12,6 +12,12 @@ A self-hosted music streaming and backlog tracker for my local music library, bu
   <img src="docs/images/lyrics_screen.png" width="260" alt="Lyrics Screen" />
 </p>
 
+<p align="center">
+  <img src="docs/images/share_song_screen.png" width="260" alt="Share Song Story" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/images/share_recap_screen.png" width="260" alt="Share Recap Story" />
+</p>
+
 ## Features
 
 - **Backlog tracking**: Filter by listened/unlistened albums and mark albums as listened.
