@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoardlib/core/story/story_palette.dart';
 import 'package:hoardlib/core/theme/app_theme.dart';
 import 'package:hoardlib/features/stats/models/listening_stats.dart';
 import 'package:hoardlib/features/stats/models/stats_story_theme.dart';
@@ -14,6 +15,7 @@ void main() {
     int albumCount = 4,
     int artistCount = 6,
     int trackCount = 6,
+    String dateRangeLabel = 'Nov 13 – Dec 13, 2026',
   }) {
     final albums = [
       for (var i = 1; i <= albumCount; i++)
@@ -21,7 +23,7 @@ void main() {
           albumId: i,
           title: 'Album Title Number $i With Long Text',
           artistId: i,
-          artistName: 'Artist Name $i',
+          artistName: 'Album Artist $i',
           hasCover: false,
           coverUrl: '',
           playCount: 40 - i * 4,
@@ -50,7 +52,7 @@ void main() {
           trackId: i,
           title: 'Track Title Number $i',
           artistId: i,
-          artistName: 'Artist Number $i',
+          artistName: 'Track Artist $i',
           albumId: i,
           albumTitle: 'Album Title Number $i',
           albumHasCover: false,
@@ -62,7 +64,7 @@ void main() {
 
     return ListeningStats(
       filter: const StatsTimeFilter(preset: StatsTimeRangePreset.last30Days),
-      dateRangeLabel: 'Nov 13 – Dec 13, 2026',
+      dateRangeLabel: dateRangeLabel,
       sortBy: sortBy,
       totalPlays: totalPlays,
       totalListenedMs: totalListenedMs,
@@ -86,78 +88,130 @@ void main() {
 
   group('StatsStoryCardWidget', () {
     testWidgets(
-      'renders full 3 albums, 5 artists, 5 songs and comma-formatted minutes at 360x640 without overflow',
+      'editorial layout renders top 3 artists, songs (with artist), and albums (with album artist) at 360x640 without overflow',
       (WidgetTester tester) async {
         final stats = buildSampleStats();
-        final preset = StatsStoryTheme.presets[1]; // Blush
+        final preset = StatsStoryTheme.presets.first; // Aurora (light)
 
         await tester.pumpWidget(
-          wrapCard(StatsStoryCardWidget(stats: stats, theme: preset)),
+          wrapCard(
+            StatsStoryCardWidget(
+              stats: stats,
+              theme: preset,
+              layout: StatsStoryLayout.editorial,
+            ),
+          ),
         );
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
 
-        expect(find.text('HOARDLIB RECAP'), findsOneWidget);
-        expect(find.text('NOV 13 – DEC 13, 2026'), findsOneWidget);
-        expect(find.text('1,250'), findsOneWidget);
-        expect(find.text('MINUTES LISTENED'), findsOneWidget);
-        expect(find.text('  •  184 plays'), findsOneWidget);
+        expect(find.text('Recap'), findsOneWidget);
+        expect(find.text('HoardLib'), findsOneWidget);
+        expect(find.text('Nov 13 – Dec 13, 2026'), findsOneWidget);
+        expect(find.text('1,250 minutes  •  184 plays'), findsOneWidget);
 
-        // Top 3 Albums only (4th album excluded).
-        expect(find.text('TOP ALBUMS'), findsOneWidget);
+        // Top 3 Artists (4th excluded).
+        expect(find.text('Top Artists'), findsOneWidget);
+        expect(find.text('Artist Number 1'), findsOneWidget);
+        expect(find.text('Artist Number 3'), findsOneWidget);
+        expect(find.text('Artist Number 4'), findsNothing);
+
+        // Top 3 Songs with track artist subtitles (4th excluded).
+        expect(find.text('Top Songs'), findsOneWidget);
+        expect(find.text('Track Title Number 1'), findsOneWidget);
+        expect(find.text('Track Artist 1'), findsOneWidget);
+        expect(find.text('Track Title Number 3'), findsOneWidget);
+        expect(find.text('Track Title Number 4'), findsNothing);
+
+        // Top 3 Albums with album artist subtitles (4th excluded).
+        expect(find.text('Top Albums'), findsOneWidget);
         expect(
           find.text('Album Title Number 1 With Long Text'),
           findsOneWidget,
         );
+        expect(find.text('Album Artist 1'), findsOneWidget);
         expect(
           find.text('Album Title Number 3 With Long Text'),
           findsOneWidget,
         );
         expect(find.text('Album Title Number 4 With Long Text'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'detailed layout renders 3 albums, 5 artists, 5 songs, and totals on dark theme at 360x640 without overflow',
+      (WidgetTester tester) async {
+        final stats = buildSampleStats();
+        final preset = StatsStoryTheme.presets[1]; // Midnight (dark)
+
+        await tester.pumpWidget(
+          wrapCard(
+            StatsStoryCardWidget(
+              stats: stats,
+              theme: preset,
+              layout: StatsStoryLayout.detailed,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        expect(find.text('4 albums'), findsOneWidget);
+        expect(find.text('6 artists'), findsOneWidget);
+        expect(find.text('6 songs'), findsOneWidget);
+
+        // Top 3 Albums only (4th excluded).
+        expect(
+          find.text('Album Title Number 1 With Long Text'),
+          findsOneWidget,
+        );
+        expect(find.text('Album Artist 3'), findsOneWidget);
+        expect(find.text('Album Title Number 4 With Long Text'), findsNothing);
 
         // Top 5 Artists only (6th excluded).
-        expect(find.text('TOP ARTISTS'), findsOneWidget);
         expect(find.text('Artist Number 1'), findsOneWidget);
         expect(find.text('Artist Number 5'), findsOneWidget);
         expect(find.text('Artist Number 6'), findsNothing);
 
-        // Top 5 Songs only (6th excluded).
-        expect(find.text('TOP SONGS'), findsOneWidget);
+        // Top 5 Songs with track artist subtitles (6th excluded).
         expect(find.text('Track Title Number 1'), findsOneWidget);
+        expect(find.text('Track Artist 5'), findsOneWidget);
         expect(find.text('Track Title Number 5'), findsOneWidget);
         expect(find.text('Track Title Number 6'), findsNothing);
-
-        expect(find.text('HoardLib'), findsOneWidget);
       },
     );
 
-    testWidgets('displays seconds listened when total duration is under 60s', (
-      WidgetTester tester,
-    ) async {
-      final stats = buildSampleStats(
-        totalListenedMs: 45000,
-        totalPlays: 1,
-        albumCount: 1,
-        artistCount: 1,
-        trackCount: 1,
-      );
+    testWidgets(
+      'displays seconds when total duration is under 60s and handles partial items',
+      (WidgetTester tester) async {
+        final stats = buildSampleStats(
+          totalListenedMs: 45000,
+          totalPlays: 1,
+          albumCount: 1,
+          artistCount: 1,
+          trackCount: 1,
+          dateRangeLabel: 'All Time',
+        );
 
-      await tester.pumpWidget(
-        wrapCard(
-          StatsStoryCardWidget(
-            stats: stats,
-            theme: StatsStoryTheme.presets.first,
+        await tester.pumpWidget(
+          wrapCard(
+            StatsStoryCardWidget(
+              stats: stats,
+              theme: StatsStoryTheme.presets.first,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      expect(find.text('45'), findsOneWidget);
-      expect(find.text('SECONDS LISTENED'), findsOneWidget);
-      expect(find.text('  •  1 play'), findsOneWidget);
-    });
+        expect(tester.takeException(), isNull);
+        expect(find.text('All Time'), findsOneWidget);
+        expect(find.text('45 seconds  •  1 play'), findsOneWidget);
+        expect(find.text('Artist Number 1'), findsOneWidget);
+        expect(find.text('Track Title Number 1'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'formats row metrics as listening duration when sorted by Time',
@@ -174,11 +228,13 @@ void main() {
             StatsStoryCardWidget(
               stats: stats,
               theme: StatsStoryTheme.presets.first,
+              layout: StatsStoryLayout.detailed,
             ),
           ),
         );
         await tester.pumpAndSettle();
 
+        expect(tester.takeException(), isNull);
         // Artist 1: (65 - 8) * 180000ms = 171m = 2h 51m
         // Track 1: (24 - 2) * 180000ms = 66m = 1h 6m
         expect(find.text('2h 51m'), findsOneWidget);
@@ -187,14 +243,14 @@ void main() {
     );
 
     testWidgets(
-      'keeps solid light-theme background even when app theme is dark',
+      'keeps selected light aurora theme even when app theme is dark, and supports dynamic artwork theme',
       (WidgetTester tester) async {
         final stats = buildSampleStats();
-        final preset = StatsStoryTheme.presets[2]; // Sky
+        final lightPreset = StatsStoryTheme.presets[2]; // Sunset (light)
 
         await tester.pumpWidget(
           wrapCard(
-            StatsStoryCardWidget(stats: stats, theme: preset),
+            StatsStoryCardWidget(stats: stats, theme: lightPreset),
             appTheme: AppTheme.darkTheme(),
           ),
         );
@@ -207,9 +263,29 @@ void main() {
           ),
         );
         final decoration = animatedContainer.decoration! as BoxDecoration;
-        expect(decoration.color, preset.backgroundColor);
-        expect(decoration.gradient, isNull);
-        expect(preset.backgroundColor.computeLuminance(), greaterThan(0.7));
+        expect(decoration.color, lightPreset.backgroundColor);
+        expect(
+          lightPreset.backgroundColor.computeLuminance(),
+          greaterThan(0.8),
+        );
+
+        final dynamicTheme = StatsStoryTheme.fromStoryPalette(
+          StoryPalette.fallback,
+        );
+        expect(dynamicTheme.isDynamic, isTrue);
+        expect(dynamicTheme.brightness, Brightness.dark);
+
+        await tester.pumpWidget(
+          wrapCard(
+            StatsStoryCardWidget(
+              stats: stats,
+              theme: dynamicTheme,
+              layout: StatsStoryLayout.detailed,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
       },
     );
   });

@@ -34,6 +34,8 @@ void main() {
       albumTitle: 'Album A',
       artistId: 5,
       artistName: 'Artist X',
+      albumArtistId: 99,
+      albumArtistName: 'Various Artists',
       listenedMs: 180000,
       trackDurationMs: 200000,
       albumHasCover: true,
@@ -56,6 +58,10 @@ void main() {
 
     final loaded = await store.loadAll();
     expect(loaded, [older, newer]);
+    expect(loaded.first.albumArtistId, isNull);
+    expect(loaded.first.albumArtistName, isNull);
+    expect(loaded.last.albumArtistId, 99);
+    expect(loaded.last.albumArtistName, 'Various Artists');
   });
 
   test('skips malformed lines without losing valid events', () async {

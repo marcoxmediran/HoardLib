@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
+import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/stats/models/listening_stats.dart';
 import 'package:hoardlib/features/stats/models/play_event.dart';
@@ -82,10 +84,34 @@ final listeningStatsProvider = Provider<AsyncValue<ListeningStats>>((ref) {
   final historyAsync = ref.watch(listeningHistoryProvider);
   final filter = ref.watch(statsTimeFilterProvider);
   final sortBy = ref.watch(statsSortByProvider);
+  final downloadedAlbums = ref.watch(downloadedAlbumsProvider);
+  final libraryAlbums = ref.exists(allAlbumsProvider)
+      ? ref.watch(allAlbumsProvider).valueOrNull
+      : null;
+
+  final albumArtistsById = <int, ({int artistId, String artistName})>{};
+  for (final album in downloadedAlbums) {
+    albumArtistsById[album.id] = (
+      artistId: album.artistId,
+      artistName: album.artistName,
+    );
+  }
+  if (libraryAlbums != null) {
+    for (final album in libraryAlbums) {
+      albumArtistsById[album.id] = (
+        artistId: album.artistId,
+        artistName: album.artistName,
+      );
+    }
+  }
 
   return historyAsync.whenData(
-    (events) =>
-        StatsAggregator.compute(events: events, filter: filter, sortBy: sortBy),
+    (events) => StatsAggregator.compute(
+      events: events,
+      filter: filter,
+      sortBy: sortBy,
+      albumArtistsById: albumArtistsById,
+    ),
   );
 });
 

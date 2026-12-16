@@ -139,6 +139,8 @@ void main() {
     expect(recorded.first.trackId, 1);
     expect(recorded.first.artistName, 'Track Artist');
     expect(recorded.first.artistId, 12);
+    expect(recorded.first.albumArtistName, 'Album Artist');
+    expect(recorded.first.albumArtistId, 9);
     expect(recorded.first.listenedMs, 35000);
     expect(recorded.first.albumLocalCoverPath, '/offline/cover.jpg');
   });

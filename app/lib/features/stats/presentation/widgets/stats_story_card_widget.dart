@@ -5,12 +5,13 @@ import 'package:hoardlib/features/stats/models/stats_story_theme.dart';
 import 'package:hoardlib/features/stats/models/stats_time_range.dart';
 import 'package:intl/intl.dart';
 
-/// Fixed 9:16 Apple Music Replay–inspired Recap story card in an always-light solid palette.
+/// Fixed 9:16 Apple Music Replay–inspired Recap story card supporting Editorial and Detailed layouts.
 class StatsStoryCardWidget extends StatelessWidget {
   const StatsStoryCardWidget({
     super.key,
     required this.stats,
     required this.theme,
+    this.layout = StatsStoryLayout.editorial,
     this.albumImageProviders = const {},
     this.artistImageProviders = const {},
   });
@@ -30,195 +31,288 @@ class StatsStoryCardWidget extends StatelessWidget {
 
   final ListeningStats stats;
   final StatsStoryTheme theme;
+  final StatsStoryLayout layout;
   final Map<int, ImageProvider> albumImageProviders;
   final Map<String, ImageProvider> artistImageProviders;
 
   @override
   Widget build(BuildContext context) {
     final numberFormat = NumberFormat.decimalPattern();
-    final topAlbums = stats.topAlbums.take(3).toList();
-    final topArtists = stats.topArtists.take(5).toList();
-    final topTracks = stats.topTracks.take(5).toList();
-
     final isSubMinute = stats.totalDuration.inSeconds < 60;
     final heroValue = isSubMinute
         ? '${stats.totalDuration.inSeconds}'
         : numberFormat.format((stats.totalListenedMs / 60000).round());
-    final heroUnit = isSubMinute ? 'SECONDS LISTENED' : 'MINUTES LISTENED';
+    final heroUnit = isSubMinute
+        ? (stats.totalDuration.inSeconds == 1 ? 'second' : 'seconds')
+        : ((stats.totalListenedMs / 60000).round() == 1 ? 'minute' : 'minutes');
     final playLabel = stats.totalPlays == 1 ? 'play' : 'plays';
     final playsSummary = '${numberFormat.format(stats.totalPlays)} $playLabel';
+    final heroSummary = '$heroValue $heroUnit  •  $playsSummary';
+
+    final isEditorial = layout == StatsStoryLayout.editorial;
+    final padding = isEditorial
+        ? const EdgeInsets.fromLTRB(20, 20, 20, 14)
+        : const EdgeInsets.fromLTRB(16, 18, 16, 12);
 
     return SizedBox(
       width: logicalWidth,
       height: logicalHeight,
-      child: AnimatedContainer(
-        duration: _animationDuration,
-        curve: Curves.easeOutCubic,
-        color: theme.backgroundColor,
-        padding: const EdgeInsets.fromLTRB(20, 26, 20, 18),
-        child: DefaultTextStyle.merge(
-          style: TextStyle(
-            decoration: TextDecoration.none,
-            color: theme.onBackgroundPrimary,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(),
-              const SizedBox(height: 8),
-              Text(
-                heroValue,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+      child: ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _AtmosphericBackdrop(theme: theme, duration: _animationDuration),
+            Padding(
+              padding: padding,
+              child: DefaultTextStyle.merge(
                 style: TextStyle(
-                  fontSize: 36,
-                  fontWeight: FontWeight.w900,
-                  height: 1.0,
-                  letterSpacing: -1.2,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                  decoration: TextDecoration.none,
                   color: theme.onBackgroundPrimary,
                 ),
-              ),
-              const SizedBox(height: 3),
-              Row(
-                children: [
-                  Text(
-                    heroUnit,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.0,
-                      color: theme.onBackgroundSecondary,
+                child: Column(
+                  children: [
+                    _buildTopBar(),
+                    SizedBox(height: isEditorial ? 10 : 8),
+                    _buildCenteredHero(heroSummary),
+                    SizedBox(height: isEditorial ? 14 : 10),
+                    Expanded(
+                      child: isEditorial
+                          ? _buildEditorialBody()
+                          : _buildDetailedBody(numberFormat),
                     ),
-                  ),
-                  Text(
-                    '  •  $playsSummary',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: theme.onBackgroundMuted,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (topAlbums.isNotEmpty) ...[
-                _buildTopAlbumsCard(topAlbums),
-                const SizedBox(height: 8),
-              ],
-              if (topArtists.isNotEmpty) ...[
-                _buildRankedListCard(
-                  title: 'TOP ARTISTS',
-                  items: [
-                    for (var i = 0; i < topArtists.length; i++)
-                      _RankedRowData(
-                        rank: i + 1,
-                        title: topArtists[i].name,
-                        metric: _formatMetric(
-                          playCount: topArtists[i].playCount,
-                          duration: topArtists[i].totalDuration,
-                        ),
-                        imageProvider:
-                            artistImageProviders[artistKey(topArtists[i])],
-                        circularThumbnail: true,
-                        fallbackIcon: Icons.person_rounded,
-                      ),
                   ],
                 ),
-                const SizedBox(height: 8),
-              ],
-              if (topTracks.isNotEmpty)
-                _buildRankedListCard(
-                  title: 'TOP SONGS',
-                  items: [
-                    for (var i = 0; i < topTracks.length; i++)
-                      _RankedRowData(
-                        rank: i + 1,
-                        title: topTracks[i].title,
-                        metric: _formatMetric(
-                          playCount: topTracks[i].playCount,
-                          duration: topTracks[i].totalDuration,
-                        ),
-                        imageProvider:
-                            albumImageProviders[topTracks[i].albumId],
-                        circularThumbnail: false,
-                        fallbackIcon: Icons.music_note_rounded,
-                      ),
-                  ],
-                ),
-              const Spacer(),
-              _buildFooter(),
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildTopBar() {
     return Row(
       children: [
-        Image.asset(
-          'assets/icon/app_icon_monochrome.png',
-          width: 16,
-          height: 16,
-          color: theme.accentColor,
-          colorBlendMode: BlendMode.srcIn,
-          errorBuilder: (_, _, _) =>
-              Icon(Icons.album_rounded, size: 15, color: theme.accentColor),
-        ),
-        const SizedBox(width: 6),
         Text(
-          'HOARDLIB RECAP',
+          'Recap',
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: 15,
             fontWeight: FontWeight.w800,
-            letterSpacing: 1.1,
-            color: theme.accentColor,
+            letterSpacing: -0.4,
+            color: theme.onBackgroundPrimary,
           ),
         ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: theme.accentContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                stats.dateRangeLabel.toUpperCase(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                  color: theme.accentColor,
-                ),
-              ),
-            ),
+        const Spacer(),
+        Image.asset(
+          'assets/icon/app_icon_monochrome.png',
+          width: 14,
+          height: 14,
+          color: theme.onBackgroundPrimary,
+          colorBlendMode: BlendMode.srcIn,
+          errorBuilder: (_, _, _) => Icon(
+            Icons.album_rounded,
+            size: 14,
+            color: theme.onBackgroundPrimary,
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          'HoardLib',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
+            color: theme.onBackgroundPrimary,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildTopAlbumsCard(List<AlbumStat> albums) {
-    return _StorySectionCard(
+  Widget _buildCenteredHero(String heroSummary) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              stats.dateRangeLabel,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                height: 1.08,
+                letterSpacing: -0.9,
+                color: theme.onBackgroundPrimary,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          heroSummary,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: theme.onBackgroundSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEditorialBody() {
+    final topArtists = stats.topArtists.take(3).toList();
+    final topTracks = stats.topTracks.take(3).toList();
+    final topAlbums = stats.topAlbums.take(3).toList();
+
+    final sections = <Widget>[
+      if (topArtists.isNotEmpty)
+        _EditorialSectionBand(
+          title: 'Top Artists',
+          artworkSize: 126,
+          circularArtwork: true,
+          imageProvider: artistImageProviders[artistKey(topArtists.first)],
+          fallbackIcon: Icons.person_rounded,
+          theme: theme,
+          rows: [
+            for (var i = 0; i < topArtists.length; i++)
+              _EditorialRowData(
+                rank: i + 1,
+                title: topArtists[i].name,
+                subtitle: _formatMetric(
+                  playCount: topArtists[i].playCount,
+                  duration: topArtists[i].totalDuration,
+                ),
+              ),
+          ],
+        ),
+      if (topTracks.isNotEmpty)
+        _EditorialSectionBand(
+          title: 'Top Songs',
+          artworkSize: 122,
+          circularArtwork: false,
+          imageProvider: albumImageProviders[topTracks.first.albumId],
+          fallbackIcon: Icons.music_note_rounded,
+          theme: theme,
+          rows: [
+            for (var i = 0; i < topTracks.length; i++)
+              _EditorialRowData(
+                rank: i + 1,
+                title: topTracks[i].title,
+                subtitle: topTracks[i].artistName,
+              ),
+          ],
+        ),
+      if (topAlbums.isNotEmpty)
+        _EditorialSectionBand(
+          title: 'Top Albums',
+          artworkSize: 122,
+          circularArtwork: false,
+          imageProvider: albumImageProviders[topAlbums.first.albumId],
+          fallbackIcon: Icons.album_rounded,
+          theme: theme,
+          rows: [
+            for (var i = 0; i < topAlbums.length; i++)
+              _EditorialRowData(
+                rank: i + 1,
+                title: topAlbums[i].title,
+                subtitle: topAlbums[i].artistName,
+              ),
+          ],
+        ),
+    ];
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: sections,
+    );
+  }
+
+  Widget _buildDetailedBody(NumberFormat numberFormat) {
+    final topAlbums = stats.topAlbums.take(3).toList();
+    final topArtists = stats.topArtists.take(5).toList();
+    final topTracks = stats.topTracks.take(5).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (topAlbums.isNotEmpty) ...[
+          _buildDetailedAlbumsSection(topAlbums, numberFormat),
+          const SizedBox(height: 8),
+        ],
+        if (topArtists.isNotEmpty) ...[
+          _buildDetailedRankedSection(
+            title: 'Top Artists',
+            totalLabel:
+                '${numberFormat.format(stats.uniqueArtists)} ${stats.uniqueArtists == 1 ? 'artist' : 'artists'}',
+            items: [
+              for (var i = 0; i < topArtists.length; i++)
+                _DetailedRowData(
+                  rank: i + 1,
+                  title: topArtists[i].name,
+                  metric: _formatMetric(
+                    playCount: topArtists[i].playCount,
+                    duration: topArtists[i].totalDuration,
+                  ),
+                  imageProvider: artistImageProviders[artistKey(topArtists[i])],
+                  circularThumbnail: true,
+                  fallbackIcon: Icons.person_rounded,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (topTracks.isNotEmpty)
+          _buildDetailedRankedSection(
+            title: 'Top Songs',
+            totalLabel:
+                '${numberFormat.format(stats.uniqueTracks)} ${stats.uniqueTracks == 1 ? 'song' : 'songs'}',
+            items: [
+              for (var i = 0; i < topTracks.length; i++)
+                _DetailedRowData(
+                  rank: i + 1,
+                  title: topTracks[i].title,
+                  subtitle: topTracks[i].artistName,
+                  metric: _formatMetric(
+                    playCount: topTracks[i].playCount,
+                    duration: topTracks[i].totalDuration,
+                  ),
+                  imageProvider: albumImageProviders[topTracks[i].albumId],
+                  circularThumbnail: false,
+                  fallbackIcon: Icons.music_note_rounded,
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDetailedAlbumsSection(
+    List<AlbumStat> albums,
+    NumberFormat numberFormat,
+  ) {
+    return _DetailedGlassSection(
       theme: theme,
-      title: 'TOP ALBUMS',
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      title: 'Top Albums',
+      totalLabel:
+          '${numberFormat.format(stats.uniqueAlbums)} ${stats.uniqueAlbums == 1 ? 'album' : 'albums'}',
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < 3; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
+            if (i > 0) const SizedBox(width: 10),
             Expanded(
               child: i < albums.length
-                  ? _buildAlbumTile(rank: i + 1, album: albums[i])
+                  ? _buildDetailedAlbumTile(rank: i + 1, album: albums[i])
                   : const SizedBox.shrink(),
             ),
           ],
@@ -227,64 +321,70 @@ class StatsStoryCardWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildAlbumTile({required int rank, required AlbumStat album}) {
+  Widget _buildDetailedAlbumTile({
+    required int rank,
+    required AlbumStat album,
+  }) {
     final imageProvider = albumImageProviders[album.albumId];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Stack(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                width: 76,
-                height: 76,
-                child: _buildThumbnailImage(
-                  imageProvider: imageProvider,
-                  fallbackIcon: Icons.album_rounded,
-                  fallbackIconSize: 28,
+        Center(
+          child: Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: theme.brightness == Brightness.dark ? 0.35 : 0.12,
+                  ),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
                 ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(9),
+              child: _StoryThumbnailImage(
+                imageProvider: imageProvider,
+                fallbackIcon: Icons.album_rounded,
+                fallbackIconSize: 24,
+                theme: theme,
               ),
             ),
-            Positioned(
-              top: 4,
-              left: 4,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 5,
-                  vertical: 1.5,
-                ),
-                decoration: BoxDecoration(
-                  color: rank == 1
-                      ? theme.accentColor
-                      : const Color(0xCC141416),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '#$rank',
-                  style: const TextStyle(
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        Row(
+          children: [
+            Text(
+              '$rank.',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: rank == 1 ? theme.accentColor : theme.onBackgroundMuted,
+              ),
+            ),
+            const SizedBox(width: 3),
+            Expanded(
+              child: Text(
+                album.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                  color: theme.onBackgroundPrimary,
                 ),
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          album.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            height: 1.15,
-            color: theme.onBackgroundPrimary,
-          ),
         ),
         Text(
           album.artistName,
@@ -301,33 +401,38 @@ class StatsStoryCardWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildRankedListCard({
+  Widget _buildDetailedRankedSection({
     required String title,
-    required List<_RankedRowData> items,
+    required String totalLabel,
+    required List<_DetailedRowData> items,
   }) {
-    return _StorySectionCard(
+    return _DetailedGlassSection(
       theme: theme,
       title: title,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      totalLabel: totalLabel,
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: [for (final item in items) _buildRankedRow(item)],
+        children: [for (final item in items) _buildDetailedRow(item)],
       ),
     );
   }
 
-  Widget _buildRankedRow(_RankedRowData item) {
+  Widget _buildDetailedRow(_DetailedRowData item) {
+    final hasSubtitle = item.subtitle != null && item.subtitle!.isNotEmpty;
+    final thumbSize = hasSubtitle ? 24.0 : 20.0;
+
     final thumbnail = SizedBox.square(
-      dimension: 18,
-      child: _buildThumbnailImage(
+      dimension: thumbSize,
+      child: _StoryThumbnailImage(
         imageProvider: item.imageProvider,
         fallbackIcon: item.fallbackIcon,
-        fallbackIconSize: 11,
+        fallbackIconSize: hasSubtitle ? 13 : 11,
+        theme: theme,
       ),
     );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: EdgeInsets.symmetric(vertical: hasSubtitle ? 2.5 : 2),
       child: Row(
         children: [
           SizedBox(
@@ -347,20 +452,49 @@ class StatsStoryCardWidget extends StatelessWidget {
           if (item.circularThumbnail)
             ClipOval(child: thumbnail)
           else
-            ClipRRect(borderRadius: BorderRadius.circular(4), child: thumbnail),
-          const SizedBox(width: 7),
+            ClipRRect(borderRadius: BorderRadius.circular(5), child: thumbnail),
+          const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              item.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                height: 1.15,
-                color: theme.onBackgroundPrimary,
-              ),
-            ),
+            child: hasSubtitle
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          height: 1.12,
+                          color: theme.onBackgroundPrimary,
+                        ),
+                      ),
+                      Text(
+                        item.subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w500,
+                          height: 1.12,
+                          color: theme.onBackgroundMuted,
+                        ),
+                      ),
+                    ],
+                  )
+                : Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
+                      color: theme.onBackgroundPrimary,
+                    ),
+                  ),
           ),
           const SizedBox(width: 6),
           Text(
@@ -377,73 +511,6 @@ class StatsStoryCardWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildThumbnailImage({
-    required ImageProvider? imageProvider,
-    required IconData fallbackIcon,
-    required double fallbackIconSize,
-  }) {
-    if (imageProvider != null) {
-      return Image(
-        image: imageProvider,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildImageFallback(
-          fallbackIcon: fallbackIcon,
-          fallbackIconSize: fallbackIconSize,
-        ),
-      );
-    }
-    return _buildImageFallback(
-      fallbackIcon: fallbackIcon,
-      fallbackIconSize: fallbackIconSize,
-    );
-  }
-
-  Widget _buildImageFallback({
-    required IconData fallbackIcon,
-    required double fallbackIconSize,
-  }) {
-    return ColoredBox(
-      color: const Color(0x10000000),
-      child: Center(
-        child: Icon(
-          fallbackIcon,
-          size: fallbackIconSize,
-          color: theme.onBackgroundMuted,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFooter() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Image.asset(
-          'assets/icon/app_icon_monochrome.png',
-          width: 13,
-          height: 13,
-          color: theme.onBackgroundMuted,
-          colorBlendMode: BlendMode.srcIn,
-          errorBuilder: (_, _, _) => Icon(
-            Icons.album_rounded,
-            size: 12,
-            color: theme.onBackgroundMuted,
-          ),
-        ),
-        const SizedBox(width: 5),
-        Text(
-          'HoardLib',
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
-            color: theme.onBackgroundMuted,
-          ),
-        ),
-      ],
-    );
-  }
-
   String _formatMetric({required int playCount, required Duration duration}) {
     return switch (stats.sortBy) {
       StatsSortBy.plays => '$playCount ${playCount == 1 ? 'play' : 'plays'}',
@@ -452,24 +519,263 @@ class StatsStoryCardWidget extends StatelessWidget {
   }
 }
 
-class _StorySectionCard extends StatelessWidget {
-  const _StorySectionCard({
+class _AtmosphericBackdrop extends StatelessWidget {
+  const _AtmosphericBackdrop({required this.theme, required this.duration});
+
+  final StatsStoryTheme theme;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLight = theme.brightness == Brightness.light;
+    final topLeftAlpha = isLight ? 0.56 : 0.72;
+    final topRightAlpha = isLight ? 0.54 : 0.68;
+    final bottomAlpha = isLight ? 0.40 : 0.58;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedContainer(
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          color: theme.backgroundColor,
+        ),
+        Positioned(
+          top: -110,
+          left: -120,
+          width: 340,
+          height: 340,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  theme.glowTopLeft.withValues(alpha: topLeftAlpha),
+                  theme.glowTopLeft.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: -90,
+          right: -110,
+          width: 320,
+          height: 320,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  theme.glowTopRight.withValues(alpha: topRightAlpha),
+                  theme.glowTopRight.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (isLight)
+          Positioned(
+            top: 120,
+            left: -170,
+            width: 260,
+            height: 380,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    theme.glowTopLeft.withValues(alpha: 0.36),
+                    theme.glowTopLeft.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        Positioned(
+          bottom: -150,
+          left: -60,
+          right: -60,
+          height: 300,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  theme.glowBottom.withValues(alpha: bottomAlpha),
+                  theme.glowBottom.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditorialSectionBand extends StatelessWidget {
+  const _EditorialSectionBand({
+    required this.title,
+    required this.artworkSize,
+    required this.circularArtwork,
+    required this.imageProvider,
+    required this.fallbackIcon,
+    required this.theme,
+    required this.rows,
+  });
+
+  final String title;
+  final double artworkSize;
+  final bool circularArtwork;
+  final ImageProvider? imageProvider;
+  final IconData fallbackIcon;
+  final StatsStoryTheme theme;
+  final List<_EditorialRowData> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final shadowAlpha = theme.brightness == Brightness.dark ? 0.42 : 0.16;
+    final artworkChild = Container(
+      width: artworkSize,
+      height: artworkSize,
+      decoration: BoxDecoration(
+        shape: circularArtwork ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: circularArtwork ? null : BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: shadowAlpha),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: circularArtwork
+          ? ClipOval(
+              child: _StoryThumbnailImage(
+                imageProvider: imageProvider,
+                fallbackIcon: fallbackIcon,
+                fallbackIconSize: 38,
+                theme: theme,
+              ),
+            )
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: _StoryThumbnailImage(
+                imageProvider: imageProvider,
+                fallbackIcon: fallbackIcon,
+                fallbackIconSize: 38,
+                theme: theme,
+              ),
+            ),
+    );
+
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.centerLeft,
+      children: [
+        Positioned(right: -42, child: artworkChild),
+        Padding(
+          padding: const EdgeInsets.only(right: 100),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                  color: theme.onBackgroundPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const SizedBox(height: 5),
+                _buildRow(rows[i]),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRow(_EditorialRowData row) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 15,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Text(
+              '${row.rank}',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: theme.onBackgroundMuted,
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                row.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                  letterSpacing: -0.2,
+                  color: theme.onBackgroundPrimary,
+                ),
+              ),
+              if (row.subtitle != null && row.subtitle!.isNotEmpty)
+                Text(
+                  row.subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    height: 1.15,
+                    color: theme.onBackgroundMuted,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DetailedGlassSection extends StatelessWidget {
+  const _DetailedGlassSection({
     required this.theme,
     required this.title,
-    required this.padding,
+    required this.totalLabel,
     required this.child,
   });
 
   final StatsStoryTheme theme;
   final String title;
-  final EdgeInsets padding;
+  final String totalLabel;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: padding,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
         color: theme.cardSurface,
         borderRadius: BorderRadius.circular(14),
@@ -479,14 +785,28 @@ class _StorySectionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.0,
-              color: theme.accentColor,
-            ),
+          Row(
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
+                  color: theme.onBackgroundPrimary,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                totalLabel,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: theme.onBackgroundMuted,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           child,
@@ -496,10 +816,64 @@ class _StorySectionCard extends StatelessWidget {
   }
 }
 
-class _RankedRowData {
-  const _RankedRowData({
+class _StoryThumbnailImage extends StatelessWidget {
+  const _StoryThumbnailImage({
+    required this.imageProvider,
+    required this.fallbackIcon,
+    required this.fallbackIconSize,
+    required this.theme,
+  });
+
+  final ImageProvider? imageProvider;
+  final IconData fallbackIcon;
+  final double fallbackIconSize;
+  final StatsStoryTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    if (imageProvider != null) {
+      return Image(
+        image: imageProvider!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _buildFallback(),
+      );
+    }
+    return _buildFallback();
+  }
+
+  Widget _buildFallback() {
+    return ColoredBox(
+      color: theme.brightness == Brightness.dark
+          ? const Color(0x1EFFFFFF)
+          : const Color(0x10000000),
+      child: Center(
+        child: Icon(
+          fallbackIcon,
+          size: fallbackIconSize,
+          color: theme.onBackgroundMuted,
+        ),
+      ),
+    );
+  }
+}
+
+class _EditorialRowData {
+  const _EditorialRowData({
     required this.rank,
     required this.title,
+    this.subtitle,
+  });
+
+  final int rank;
+  final String title;
+  final String? subtitle;
+}
+
+class _DetailedRowData {
+  const _DetailedRowData({
+    required this.rank,
+    required this.title,
+    this.subtitle,
     required this.metric,
     required this.imageProvider,
     required this.circularThumbnail,
@@ -508,6 +882,7 @@ class _RankedRowData {
 
   final int rank;
   final String title;
+  final String? subtitle;
   final String metric;
   final ImageProvider? imageProvider;
   final bool circularThumbnail;

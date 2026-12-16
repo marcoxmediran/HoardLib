@@ -229,6 +229,8 @@ class PlaybackTracker {
       albumTitle: session.album.title,
       artistId: session.track.artistId ?? session.album.artistId,
       artistName: session.track.resolveArtistName(session.album.artistName),
+      albumArtistId: session.album.artistId,
+      albumArtistName: session.album.artistName,
       listenedMs: session.accumulatedMs,
       trackDurationMs: session.trackDurationMs,
       albumHasCover: session.album.hasCover,

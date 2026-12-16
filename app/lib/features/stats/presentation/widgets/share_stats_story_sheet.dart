@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/network/api_client.dart';
+import 'package:hoardlib/core/story/story_palette.dart';
 import 'package:hoardlib/core/story/story_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:hoardlib/features/stats/models/listening_stats.dart';
@@ -28,7 +30,7 @@ Future<void> showShareStatsStorySheet({
   );
 }
 
-/// Preview, solid-color picker, and export modal sheet for sharing Recap stats to a story.
+/// Preview, layout/theme picker, and export modal sheet for sharing Recap stats to a story.
 class ShareStatsStorySheet extends ConsumerStatefulWidget {
   const ShareStatsStorySheet({super.key, required this.stats});
 
@@ -41,7 +43,9 @@ class ShareStatsStorySheet extends ConsumerStatefulWidget {
 
 class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
   final GlobalKey _cardKey = GlobalKey();
+  StatsStoryLayout _selectedLayout = StatsStoryLayout.editorial;
   StatsStoryTheme _selectedTheme = StatsStoryTheme.presets.first;
+  StatsStoryTheme? _artworkTheme;
   bool _isSharing = false;
   late final Map<int, ImageProvider> _albumImageProviders;
   late final Map<String, ImageProvider> _artistImageProviders;
@@ -52,6 +56,31 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
     final apiClient = ref.read(apiClientProvider);
     _albumImageProviders = _buildAlbumImageProviders(apiClient);
     _artistImageProviders = _buildArtistImageProviders(apiClient);
+    unawaited(_extractArtworkTheme());
+  }
+
+  Future<void> _extractArtworkTheme() async {
+    ImageProvider? heroProvider;
+    for (final album in widget.stats.topAlbums) {
+      heroProvider = _albumImageProviders[album.albumId];
+      if (heroProvider != null) break;
+    }
+    if (heroProvider == null) {
+      for (final track in widget.stats.topTracks) {
+        heroProvider = _albumImageProviders[track.albumId];
+        if (heroProvider != null) break;
+      }
+    }
+    if (heroProvider == null) return;
+
+    final palette = await ref
+        .read(storyColorExtractorProvider)
+        .extractFromImageProvider(heroProvider);
+    if (!mounted || palette == StoryPalette.fallback) return;
+
+    setState(() {
+      _artworkTheme = StatsStoryTheme.fromStoryPalette(palette);
+    });
   }
 
   Map<int, ImageProvider> _buildAlbumImageProviders(ApiClient apiClient) {
@@ -152,7 +181,11 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.88;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.90;
+    final availableThemes = <StatsStoryTheme>[
+      ?_artworkTheme,
+      ...StatsStoryTheme.presets,
+    ];
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -193,7 +226,7 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
               child: Center(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(18),
@@ -204,6 +237,7 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
                       child: StatsStoryCardWidget(
                         stats: widget.stats,
                         theme: _selectedTheme,
+                        layout: _selectedLayout,
                         albumImageProviders: _albumImageProviders,
                         artistImageProviders: _artistImageProviders,
                       ),
@@ -214,13 +248,35 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
             ),
           ),
           Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+            child: SegmentedButton<StatsStoryLayout>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              segments: [
+                for (final layout in StatsStoryLayout.values)
+                  ButtonSegment<StatsStoryLayout>(
+                    value: layout,
+                    label: Text(layout.label),
+                  ),
+              ],
+              selected: {_selectedLayout},
+              onSelectionChanged: (selection) {
+                if (selection.isEmpty) return;
+                setState(() => _selectedLayout = selection.first);
+              },
+            ),
+          ),
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  for (final preset in StatsStoryTheme.presets)
+                  for (final preset in availableThemes)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 5),
                       child: _ColorSwatchButton(
@@ -236,7 +292,7 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -276,6 +332,12 @@ class _ColorSwatchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final colors = preset.swatchColors.length >= 2
+        ? preset.swatchColors
+        : [preset.backgroundColor, preset.glowTopLeft];
+    final iconColor = preset.brightness == Brightness.dark
+        ? Colors.white
+        : const Color(0xFF141416);
 
     return Semantics(
       label: preset.label,
@@ -291,8 +353,12 @@ class _ColorSwatchButton extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: preset.backgroundColor,
               shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: colors,
+              ),
               border: Border.all(
                 color: isSelected
                     ? preset.accentColor
@@ -301,7 +367,9 @@ class _ColorSwatchButton extends StatelessWidget {
               ),
             ),
             child: isSelected
-                ? Icon(Icons.check_rounded, size: 16, color: preset.accentColor)
+                ? Icon(Icons.check_rounded, size: 16, color: iconColor)
+                : preset.isDynamic
+                ? Icon(Icons.auto_awesome_rounded, size: 14, color: iconColor)
                 : null,
           ),
         ),

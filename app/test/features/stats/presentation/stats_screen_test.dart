@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/core/theme/app_theme.dart';
 import 'package:hoardlib/features/stats/models/play_event.dart';
+import 'package:hoardlib/features/stats/models/stats_story_theme.dart';
 import 'package:hoardlib/features/stats/presentation/screens/stats_screen.dart';
 import 'package:hoardlib/features/stats/presentation/widgets/share_stats_story_sheet.dart';
 import 'package:hoardlib/features/stats/presentation/widgets/stats_overview_card.dart';
@@ -166,13 +167,17 @@ void main() {
     expect(find.byType(ShareStatsStorySheet), findsOneWidget);
     expect(find.byType(StatsStoryCardWidget), findsOneWidget);
 
-    // Selecting another solid theme swatch updates the rendered card theme.
-    await tester.tap(find.byTooltip('Blush'));
+    // Selecting another theme swatch and layout updates the rendered card.
+    await tester.tap(find.byTooltip('Midnight'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Detailed'));
     await tester.pumpAndSettle();
 
     final cardWidget = tester.widget<StatsStoryCardWidget>(
       find.byType(StatsStoryCardWidget),
     );
-    expect(cardWidget.theme.id, 'blush');
+    expect(cardWidget.theme.id, 'midnight');
+    expect(cardWidget.layout, StatsStoryLayout.detailed);
   });
 }

@@ -9,6 +9,7 @@ class StatsAggregator {
     required List<PlayEvent> events,
     required StatsTimeFilter filter,
     required StatsSortBy sortBy,
+    Map<int, ({int artistId, String artistName})> albumArtistsById = const {},
     DateTime? now,
   }) {
     final referenceNow = now ?? DateTime.now();
@@ -39,9 +40,7 @@ class StatsAggregator {
           .putIfAbsent(event.albumId, () => _AlbumAccumulator.fromEvent(event))
           .add(event);
 
-      final artistKey = event.artistId > 0
-          ? 'id:${event.artistId}'
-          : 'name:${event.artistName.trim().toLowerCase()}';
+      final artistKey = _artistKey(event.artistId, event.artistName);
       artistGroups
           .putIfAbsent(
             artistKey,
@@ -63,30 +62,39 @@ class StatsAggregator {
         ),
       );
 
-    final topAlbums = albumGroups.values.map((acc) => acc.build()).toList()
-      ..sort(
-        (a, b) => _compareMetrics(
-          sortBy: sortBy,
-          playsA: a.playCount,
-          playsB: b.playCount,
-          durationA: a.totalListenedMs,
-          durationB: b.totalListenedMs,
-          labelA: a.title,
-          labelB: b.title,
-        ),
-      );
+    final topAlbums =
+        albumGroups.values
+            .map(
+              (acc) =>
+                  acc.build(fallbackAlbumArtist: albumArtistsById[acc.albumId]),
+            )
+            .toList()
+          ..sort(
+            (a, b) => _compareMetrics(
+              sortBy: sortBy,
+              playsA: a.playCount,
+              playsB: b.playCount,
+              durationA: a.totalListenedMs,
+              durationB: b.totalListenedMs,
+              labelA: a.title,
+              labelB: b.title,
+            ),
+          );
 
     final topAlbumByArtistKey = <String, AlbumStat>{};
     for (final album in topAlbums) {
-      final key = album.artistId > 0
-          ? 'id:${album.artistId}'
-          : 'name:${album.artistName.trim().toLowerCase()}';
+      final key = _artistKey(album.artistId, album.artistName);
       topAlbumByArtistKey.putIfAbsent(key, () => album);
     }
 
     final topArtists =
         artistGroups.values
-            .map((acc) => acc.build(topAlbum: topAlbumByArtistKey[acc.key]))
+            .map(
+              (acc) => acc.build(
+                topAlbum: topAlbumByArtistKey[acc.key],
+                sortBy: sortBy,
+              ),
+            )
             .toList()
           ..sort(
             (a, b) => _compareMetrics(
@@ -138,6 +146,9 @@ class StatsAggregator {
 
     return labelA.toLowerCase().compareTo(labelB.toLowerCase());
   }
+
+  static String _artistKey(int artistId, String artistName) =>
+      artistId > 0 ? 'id:$artistId' : 'name:${artistName.trim().toLowerCase()}';
 }
 
 class _TrackAccumulator {
@@ -203,30 +214,43 @@ class _AlbumAccumulator {
   _AlbumAccumulator.fromEvent(PlayEvent event)
     : albumId = event.albumId,
       title = event.albumTitle,
-      artistId = event.artistId,
-      artistName = event.artistName,
+      trackArtistId = event.artistId,
+      trackArtistName = event.artistName,
       hasCover = event.albumHasCover,
       coverUrl = event.albumCoverUrl,
       localCoverPath = event.albumLocalCoverPath;
 
   final int albumId;
   String title;
-  int artistId;
-  String artistName;
+  int trackArtistId;
+  String trackArtistName;
+  int? explicitAlbumArtistId;
+  String? explicitAlbumArtistName;
   bool hasCover;
   String coverUrl;
   String? localCoverPath;
   int playCount = 0;
   int totalListenedMs = 0;
   final Set<int> uniqueTrackIds = <int>{};
+  final Set<String> distinctTrackArtistKeys = <String>{};
 
   void add(PlayEvent event) {
     playCount++;
     totalListenedMs += event.listenedMs;
     uniqueTrackIds.add(event.trackId);
+    distinctTrackArtistKeys.add(
+      StatsAggregator._artistKey(event.artistId, event.artistName),
+    );
     title = event.albumTitle;
-    artistId = event.artistId;
-    artistName = event.artistName;
+    trackArtistId = event.artistId;
+    trackArtistName = event.artistName;
+
+    final explicitName = event.albumArtistName?.trim();
+    if (explicitName != null && explicitName.isNotEmpty) {
+      explicitAlbumArtistName = explicitName;
+      explicitAlbumArtistId = event.albumArtistId ?? 0;
+    }
+
     hasCover = hasCover || event.albumHasCover;
     if (event.albumCoverUrl.isNotEmpty) {
       coverUrl = event.albumCoverUrl;
@@ -237,12 +261,16 @@ class _AlbumAccumulator {
     }
   }
 
-  AlbumStat build() {
+  AlbumStat build({({int artistId, String artistName})? fallbackAlbumArtist}) {
+    final (resolvedArtistId, resolvedArtistName) = _resolveAlbumArtist(
+      fallbackAlbumArtist,
+    );
+
     return AlbumStat(
       albumId: albumId,
       title: title,
-      artistId: artistId,
-      artistName: artistName,
+      artistId: resolvedArtistId,
+      artistName: resolvedArtistName,
       hasCover: hasCover,
       coverUrl: coverUrl,
       localCoverPath: localCoverPath,
@@ -250,6 +278,26 @@ class _AlbumAccumulator {
       totalListenedMs: totalListenedMs,
       uniqueTrackCount: uniqueTrackIds.length,
     );
+  }
+
+  (int, String) _resolveAlbumArtist(
+    ({int artistId, String artistName})? fallbackAlbumArtist,
+  ) {
+    final explicitName = explicitAlbumArtistName;
+    if (explicitName != null) {
+      return (explicitAlbumArtistId ?? 0, explicitName);
+    }
+
+    if (fallbackAlbumArtist != null &&
+        fallbackAlbumArtist.artistName.trim().isNotEmpty) {
+      return (fallbackAlbumArtist.artistId, fallbackAlbumArtist.artistName);
+    }
+
+    if (distinctTrackArtistKeys.length > 1) {
+      return (0, 'Various Artists');
+    }
+
+    return (trackArtistId, trackArtistName);
   }
 }
 
@@ -265,19 +313,26 @@ class _ArtistAccumulator {
   int totalListenedMs = 0;
   final Set<int> uniqueTrackIds = <int>{};
   final Set<int> uniqueAlbumIds = <int>{};
+  final Map<int, _ArtistAlbumMetrics> albumMetrics =
+      <int, _ArtistAlbumMetrics>{};
 
   void add(PlayEvent event) {
     playCount++;
     totalListenedMs += event.listenedMs;
     uniqueTrackIds.add(event.trackId);
     uniqueAlbumIds.add(event.albumId);
+    albumMetrics
+        .putIfAbsent(event.albumId, () => _ArtistAlbumMetrics.fromEvent(event))
+        .add(event);
     if (event.artistId > 0) {
       artistId = event.artistId;
     }
     name = event.artistName;
   }
 
-  ArtistStat build({AlbumStat? topAlbum}) {
+  ArtistStat build({AlbumStat? topAlbum, required StatsSortBy sortBy}) {
+    final fallbackAlbum = topAlbum == null ? _bestPlayedAlbum(sortBy) : null;
+
     return ArtistStat(
       artistId: artistId,
       name: name,
@@ -285,9 +340,56 @@ class _ArtistAccumulator {
       totalListenedMs: totalListenedMs,
       uniqueTrackCount: uniqueTrackIds.length,
       uniqueAlbumCount: uniqueAlbumIds.length,
-      topAlbumHasCover: topAlbum?.hasCover ?? false,
-      topAlbumCoverUrl: topAlbum?.coverUrl ?? '',
-      topAlbumLocalCoverPath: topAlbum?.localCoverPath,
+      topAlbumHasCover: topAlbum?.hasCover ?? fallbackAlbum?.hasCover ?? false,
+      topAlbumCoverUrl: topAlbum?.coverUrl ?? fallbackAlbum?.coverUrl ?? '',
+      topAlbumLocalCoverPath:
+          topAlbum?.localCoverPath ?? fallbackAlbum?.localCoverPath,
     );
+  }
+
+  _ArtistAlbumMetrics? _bestPlayedAlbum(StatsSortBy sortBy) {
+    if (albumMetrics.isEmpty) return null;
+    final sorted = albumMetrics.values.toList()
+      ..sort(
+        (a, b) => StatsAggregator._compareMetrics(
+          sortBy: sortBy,
+          playsA: a.playCount,
+          playsB: b.playCount,
+          durationA: a.totalListenedMs,
+          durationB: b.totalListenedMs,
+          labelA: a.albumTitle,
+          labelB: b.albumTitle,
+        ),
+      );
+    return sorted.first;
+  }
+}
+
+class _ArtistAlbumMetrics {
+  _ArtistAlbumMetrics.fromEvent(PlayEvent event)
+    : albumTitle = event.albumTitle,
+      hasCover = event.albumHasCover,
+      coverUrl = event.albumCoverUrl,
+      localCoverPath = event.albumLocalCoverPath;
+
+  String albumTitle;
+  bool hasCover;
+  String coverUrl;
+  String? localCoverPath;
+  int playCount = 0;
+  int totalListenedMs = 0;
+
+  void add(PlayEvent event) {
+    playCount++;
+    totalListenedMs += event.listenedMs;
+    albumTitle = event.albumTitle;
+    hasCover = hasCover || event.albumHasCover;
+    if (event.albumCoverUrl.isNotEmpty) {
+      coverUrl = event.albumCoverUrl;
+    }
+    final localCover = event.albumLocalCoverPath;
+    if (localCover != null && localCover.isNotEmpty) {
+      localCoverPath = localCover;
+    }
   }
 }

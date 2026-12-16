@@ -14,6 +14,8 @@ void main() {
     required String albumTitle,
     required int artistId,
     required String artistName,
+    int? albumArtistId,
+    String? albumArtistName,
     required int listenedMs,
     bool albumHasCover = false,
     String albumCoverUrl = '',
@@ -27,6 +29,8 @@ void main() {
       albumTitle: albumTitle,
       artistId: artistId,
       artistName: artistName,
+      albumArtistId: albumArtistId,
+      albumArtistName: albumArtistName,
       listenedMs: listenedMs,
       albumHasCover: albumHasCover,
       albumCoverUrl: albumCoverUrl,
@@ -208,5 +212,171 @@ void main() {
     expect(byDuration.topArtists.first.totalListenedMs, 600000);
     expect(byDuration.topAlbums.first.title, 'Oceanic');
     expect(byDuration.topTracks.first.title, 'Deep Dive');
+  });
+
+  group('multi-artist album resolution', () {
+    const filter = StatsTimeFilter(preset: StatsTimeRangePreset.allTime);
+
+    test(
+      'uses recorded albumArtistName instead of last-played track artist',
+      () {
+        final events = [
+          makeEvent(
+            playedAtLocal: DateTime(2026, 12, 10, 10),
+            trackId: 101,
+            trackTitle: 'Song One',
+            albumId: 500,
+            albumTitle: 'Pamasko Ng Mga Bituin',
+            artistId: 1,
+            artistName: 'Track Artist A',
+            albumArtistId: 900,
+            albumArtistName: 'Various Artists',
+            listenedMs: 180000,
+            albumHasCover: true,
+            albumCoverUrl: '/albums/500/cover',
+          ),
+          makeEvent(
+            playedAtLocal: DateTime(2026, 12, 11, 10),
+            trackId: 102,
+            trackTitle: 'Song Two',
+            albumId: 500,
+            albumTitle: 'Pamasko Ng Mga Bituin',
+            artistId: 2,
+            artistName: 'Verni Gonzales',
+            albumArtistId: 900,
+            albumArtistName: 'Various Artists',
+            listenedMs: 200000,
+            albumHasCover: true,
+            albumCoverUrl: '/albums/500/cover',
+          ),
+        ];
+
+        final stats = StatsAggregator.compute(
+          events: events,
+          filter: filter,
+          sortBy: StatsSortBy.plays,
+          now: referenceNow,
+        );
+
+        expect(stats.topAlbums, hasLength(1));
+        expect(stats.topAlbums.first.artistId, 900);
+        expect(stats.topAlbums.first.artistName, 'Various Artists');
+        expect(stats.topArtists.map((a) => a.name), [
+          'Verni Gonzales',
+          'Track Artist A',
+        ]);
+        // Compilation-only artists still get cover art from the album they appeared on.
+        expect(stats.topArtists.first.topAlbumHasCover, isTrue);
+        expect(stats.topArtists.first.topAlbumCoverUrl, '/albums/500/cover');
+        expect(stats.topArtists.last.topAlbumHasCover, isTrue);
+        expect(stats.topArtists.last.topAlbumCoverUrl, '/albums/500/cover');
+      },
+    );
+
+    test('resolves legacy events via albumArtistsById lookup', () {
+      final legacyEvents = [
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 10, 10),
+          trackId: 101,
+          trackTitle: 'Track A',
+          albumId: 501,
+          albumTitle: 'Collab Album',
+          artistId: 1,
+          artistName: 'Guest Artist',
+          listenedMs: 180000,
+        ),
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 11, 10),
+          trackId: 102,
+          trackTitle: 'Track B',
+          albumId: 501,
+          albumTitle: 'Collab Album',
+          artistId: 2,
+          artistName: 'Another Guest',
+          listenedMs: 180000,
+        ),
+      ];
+
+      final stats = StatsAggregator.compute(
+        events: legacyEvents,
+        filter: filter,
+        sortBy: StatsSortBy.plays,
+        albumArtistsById: const {501: (artistId: 77, artistName: 'Main Band')},
+        now: referenceNow,
+      );
+
+      expect(stats.topAlbums.single.artistId, 77);
+      expect(stats.topAlbums.single.artistName, 'Main Band');
+    });
+
+    test('falls back to Various Artists for legacy multi-artist plays without lookup', () {
+      final legacyEvents = [
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 10, 10),
+          trackId: 101,
+          trackTitle: 'Track A',
+          albumId: 502,
+          albumTitle: 'Compilation',
+          artistId: 1,
+          artistName: 'Artist One',
+          listenedMs: 180000,
+        ),
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 11, 10),
+          trackId: 102,
+          trackTitle: 'Track B',
+          albumId: 502,
+          albumTitle: 'Compilation',
+          artistId: 2,
+          artistName: 'Artist Two',
+          listenedMs: 180000,
+        ),
+      ];
+
+      final stats = StatsAggregator.compute(
+        events: legacyEvents,
+        filter: filter,
+        sortBy: StatsSortBy.plays,
+        now: referenceNow,
+      );
+
+      expect(stats.topAlbums.single.artistId, 0);
+      expect(stats.topAlbums.single.artistName, 'Various Artists');
+    });
+
+    test('retains single track artist for legacy single-artist album without lookup', () {
+      final legacyEvents = [
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 10, 10),
+          trackId: 101,
+          trackTitle: 'Track A',
+          albumId: 503,
+          albumTitle: 'Solo Record',
+          artistId: 15,
+          artistName: 'Solo Artist',
+          listenedMs: 180000,
+        ),
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 11, 10),
+          trackId: 102,
+          trackTitle: 'Track B',
+          albumId: 503,
+          albumTitle: 'Solo Record',
+          artistId: 15,
+          artistName: 'Solo Artist',
+          listenedMs: 180000,
+        ),
+      ];
+
+      final stats = StatsAggregator.compute(
+        events: legacyEvents,
+        filter: filter,
+        sortBy: StatsSortBy.plays,
+        now: referenceNow,
+      );
+
+      expect(stats.topAlbums.single.artistId, 15);
+      expect(stats.topAlbums.single.artistName, 'Solo Artist');
+    });
   });
 }
