@@ -32,6 +32,9 @@ class _FakeAudioPlayerService implements AudioPlayerService {
   int? get currentIndex => 0;
 
   @override
+  Track? get currentTrack => _playlist.isNotEmpty ? _playlist[0] : null;
+
+  @override
   Duration get currentPosition => Duration.zero;
 
   @override

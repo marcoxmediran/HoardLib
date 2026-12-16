@@ -1,9 +1,11 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/core/story/story_palette.dart';
 
-/// Fixed 9:16 story card layout showing album art, track metadata, and HoardLib branding.
+/// Fixed 9:16 story card layout showing album art, track title/artist, and HoardLib branding.
 class StoryCardWidget extends StatelessWidget {
   const StoryCardWidget({
     super.key,
@@ -11,6 +13,8 @@ class StoryCardWidget extends StatelessWidget {
     required this.album,
     required this.palette,
     this.coverImageProvider,
+    this.displayTitle,
+    this.displayArtist,
   });
 
   /// Logical width matching 1080px when rasterized at 3.0x pixel ratio.
@@ -25,13 +29,18 @@ class StoryCardWidget extends StatelessWidget {
   final Album album;
   final StoryPalette palette;
   final ImageProvider? coverImageProvider;
+  final String? displayTitle;
+  final String? displayArtist;
 
   @override
   Widget build(BuildContext context) {
-    final artistText = track.resolveArtistName(album.artistName);
-    final albumLine = album.year != null
-        ? '${album.title} • ${album.year}'
-        : album.title;
+    final titleText = (displayTitle != null && displayTitle!.trim().isNotEmpty)
+        ? displayTitle!.trim()
+        : track.title;
+    final artistText =
+        (displayArtist != null && displayArtist!.trim().isNotEmpty)
+        ? displayArtist!.trim()
+        : track.resolveArtistName(album.artistName);
 
     return SizedBox(
       width: logicalWidth,
@@ -66,26 +75,28 @@ class StoryCardWidget extends StatelessWidget {
               ),
             ),
           ),
+          if (coverImageProvider != null)
+            Positioned.fill(child: _buildSwirledBackdrop(coverImageProvider!)),
           Center(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(32, 76, 32, 84),
+              padding: const EdgeInsets.fromLTRB(48, 76, 48, 84),
               child: AnimatedContainer(
                 duration: _animationDuration,
                 curve: Curves.easeOutCubic,
                 decoration: BoxDecoration(
                   color: palette.cardSurface,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: palette.cardBorder),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      blurRadius: 32,
-                      offset: const Offset(0, 16),
+                      color: Colors.black.withValues(alpha: 0.16),
+                      blurRadius: 24,
+                      offset: const Offset(0, 10),
                     ),
                   ],
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(12),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,11 +104,14 @@ class StoryCardWidget extends StatelessWidget {
                       Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Colors.black.withValues(alpha: 0.06),
+                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 20,
-                              offset: const Offset(0, 10),
+                              color: Colors.black.withValues(alpha: 0.10),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
                             ),
                           ],
                         ),
@@ -116,87 +130,56 @@ class StoryCardWidget extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 10),
                       Text(
-                        track.title,
+                        titleText,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          height: 1.2,
-                          color: palette.onBackgroundPrimary,
+                          height: 1.15,
+                          letterSpacing: -0.2,
+                          color: palette.onCardPrimary,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 2),
                       Text(
                         artistText,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w500,
-                          color: palette.onBackgroundSecondary,
+                          height: 1.2,
+                          color: palette.onCardSecondary,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        albumLine,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w400,
-                          color: palette.onBackgroundMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
                       Row(
                         children: [
                           Image.asset(
                             'assets/icon/app_icon_monochrome.png',
-                            width: 20,
-                            height: 20,
-                            color: palette.onBackgroundSecondary,
+                            width: 14,
+                            height: 14,
+                            color: palette.onCardMuted,
                             colorBlendMode: BlendMode.srcIn,
                             errorBuilder: (_, _, _) => Icon(
                               Icons.album_rounded,
-                              size: 18,
-                              color: palette.onBackgroundSecondary,
+                              size: 14,
+                              color: palette.onCardMuted,
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 3),
                           Text(
                             'HoardLib',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              letterSpacing: 0.4,
-                              color: palette.onBackgroundSecondary,
+                              letterSpacing: 0.3,
+                              color: palette.onCardMuted,
                             ),
                           ),
-                          const Spacer(),
-                          if (track.extension.trim().isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: palette.cardBorder),
-                              ),
-                              child: Text(
-                                track.extension.trim().toUpperCase(),
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.8,
-                                  color: palette.onBackgroundMuted,
-                                ),
-                              ),
-                            ),
                         ],
                       ),
                     ],
@@ -210,14 +193,97 @@ class StoryCardWidget extends StatelessWidget {
     );
   }
 
+  Widget _buildSwirledBackdrop(ImageProvider provider) {
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColorFiltered(
+            colorFilter: ColorFilter.matrix(_saturationMatrix(1.35)),
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(
+                sigmaX: 44,
+                sigmaY: 44,
+                tileMode: ui.TileMode.mirror,
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Transform.scale(
+                    scale: 1.85,
+                    child: Transform.rotate(
+                      angle: -0.45,
+                      child: Image(
+                        image: provider,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                  Opacity(
+                    opacity: 0.5,
+                    child: Transform.translate(
+                      offset: const Offset(36, 64),
+                      child: Transform.scale(
+                        scale: 2.1,
+                        child: Transform.rotate(
+                          angle: 2.2,
+                          child: Image(
+                            image: provider,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          ColoredBox(color: Colors.black.withValues(alpha: 0.10)),
+        ],
+      ),
+    );
+  }
+
+  static List<double> _saturationMatrix(double saturation) {
+    final invSat = 1 - saturation;
+    final r = 0.2126 * invSat;
+    final g = 0.7152 * invSat;
+    final b = 0.0722 * invSat;
+    return [
+      r + saturation,
+      g,
+      b,
+      0,
+      0,
+      r,
+      g + saturation,
+      b,
+      0,
+      0,
+      r,
+      g,
+      b + saturation,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+    ];
+  }
+
   Widget _buildArtFallback() {
     return Container(
-      color: Colors.white.withValues(alpha: 0.08),
+      color: const Color(0xFFEAECEF),
       child: Center(
         child: Icon(
           Icons.music_note_rounded,
           size: 72,
-          color: palette.onBackgroundMuted,
+          color: palette.onCardMuted,
         ),
       ),
     );

@@ -32,6 +32,8 @@ class const AudioOutputStatus({
   final int? sampleRateHz,
   final int? bitDepth,
   final int? bitrateBps,
+  final String? embeddedTitle,
+  final String? embeddedArtist,
 }) {
   /// Parses an [AudioOutputStatus] from a native platform event map.
   factory AudioOutputStatus.fromMap(Map<Object?, Object?> map) {
@@ -53,6 +55,8 @@ class const AudioOutputStatus({
       sampleRateHz: (map['sampleRateHz'] as num?)?.toInt(),
       bitDepth: (map['bitDepth'] as num?)?.toInt(),
       bitrateBps: (map['bitrateBps'] as num?)?.toInt(),
+      embeddedTitle: map['embeddedTitle'] as String?,
+      embeddedArtist: map['embeddedArtist'] as String?,
     );
   }
 
@@ -90,7 +94,9 @@ class const AudioOutputStatus({
           deviceName == other.deviceName &&
           sampleRateHz == other.sampleRateHz &&
           bitDepth == other.bitDepth &&
-          bitrateBps == other.bitrateBps;
+          bitrateBps == other.bitrateBps &&
+          embeddedTitle == other.embeddedTitle &&
+          embeddedArtist == other.embeddedArtist;
 
   @override
   int get hashCode => Object.hash(
@@ -100,5 +106,7 @@ class const AudioOutputStatus({
     sampleRateHz,
     bitDepth,
     bitrateBps,
+    embeddedTitle,
+    embeddedArtist,
   );
 }

@@ -35,7 +35,7 @@ class _ScoredSwatch {
   final double score;
 }
 
-/// Extracts a dark, YouTube Music-style atmospheric [StoryPalette] from album art.
+/// Extracts an album-art backdrop gradient and light-card [StoryPalette] from cover artwork.
 class StoryColorExtractor {
   const StoryColorExtractor();
 
@@ -171,8 +171,7 @@ class StoryColorExtractor {
     ).toColor();
 
     final cardSurface =
-        (Color.lerp(gradientMiddle, Colors.black, 0.30) ?? gradientMiddle)
-            .withValues(alpha: 0.44);
+        Color.lerp(Colors.white, primary.toColor(), 0.04) ?? Colors.white;
 
     return StoryPalette(
       gradientTop: gradientTop,
@@ -180,10 +179,10 @@ class StoryColorExtractor {
       gradientBottom: gradientBottom,
       ambientGlow: ambientGlow,
       cardSurface: cardSurface,
-      cardBorder: Colors.white.withValues(alpha: 0.16),
-      onBackgroundPrimary: Colors.white,
-      onBackgroundSecondary: Colors.white.withValues(alpha: 0.82),
-      onBackgroundMuted: Colors.white.withValues(alpha: 0.60),
+      cardBorder: Colors.black.withValues(alpha: 0.08),
+      onCardPrimary: const Color(0xFF141416),
+      onCardSecondary: const Color(0xFF5E5E66),
+      onCardMuted: const Color(0xFF8A8A92),
     );
   }
 }

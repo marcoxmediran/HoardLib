@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Atmospheric dark color palette extracted from album cover art for story cards.
+/// Story card color palette pairing an album-art backdrop gradient with a light floating card.
 class const StoryPalette({
   required final Color gradientTop,
   required final Color gradientMiddle,
@@ -8,21 +8,21 @@ class const StoryPalette({
   required final Color ambientGlow,
   required final Color cardSurface,
   required final Color cardBorder,
-  required final Color onBackgroundPrimary,
-  required final Color onBackgroundSecondary,
-  required final Color onBackgroundMuted,
+  required final Color onCardPrimary,
+  required final Color onCardSecondary,
+  required final Color onCardMuted,
 }) {
-  /// Neutral dark charcoal palette used for missing or monochrome artwork.
+  /// Neutral charcoal backdrop with a crisp light card used when artwork is missing or grayscale.
   static const StoryPalette fallback = StoryPalette(
     gradientTop: Color(0xFF28282A),
     gradientMiddle: Color(0xFF1E1E20),
     gradientBottom: Color(0xFF141416),
     ambientGlow: Color(0x18FFFFFF),
-    cardSurface: Color(0x70161618),
-    cardBorder: Color(0x29FFFFFF),
-    onBackgroundPrimary: Colors.white,
-    onBackgroundSecondary: Color(0xD1FFFFFF),
-    onBackgroundMuted: Color(0x99FFFFFF),
+    cardSurface: Color(0xFFFDFDFD),
+    cardBorder: Color(0x14000000),
+    onCardPrimary: Color(0xFF141416),
+    onCardSecondary: Color(0xFF5E5E66),
+    onCardMuted: Color(0xFF8A8A92),
   );
 
   @override
@@ -36,9 +36,9 @@ class const StoryPalette({
           ambientGlow == other.ambientGlow &&
           cardSurface == other.cardSurface &&
           cardBorder == other.cardBorder &&
-          onBackgroundPrimary == other.onBackgroundPrimary &&
-          onBackgroundSecondary == other.onBackgroundSecondary &&
-          onBackgroundMuted == other.onBackgroundMuted;
+          onCardPrimary == other.onCardPrimary &&
+          onCardSecondary == other.onCardSecondary &&
+          onCardMuted == other.onCardMuted;
 
   @override
   int get hashCode => Object.hash(
@@ -48,8 +48,8 @@ class const StoryPalette({
     ambientGlow,
     cardSurface,
     cardBorder,
-    onBackgroundPrimary,
-    onBackgroundSecondary,
-    onBackgroundMuted,
+    onCardPrimary,
+    onCardSecondary,
+    onCardMuted,
   );
 }

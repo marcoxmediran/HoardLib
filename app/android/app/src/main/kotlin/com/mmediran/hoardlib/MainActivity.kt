@@ -314,6 +314,8 @@ class MainActivity : FlutterActivity() {
                 } else {
                     null
                 },
+                "embeddedTitle" to extras.getString(AudioOutputMonitor.KEY_EMBEDDED_TITLE),
+                "embeddedArtist" to extras.getString(AudioOutputMonitor.KEY_EMBEDDED_ARTIST),
             ),
         )
     }

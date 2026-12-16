@@ -31,6 +31,8 @@ class AudioOutputMonitor(
     private var sampleRateHz: Int? = null
     private var pcmEncoding: Int? = null
     private var bitrateBps: Int? = null
+    private var embeddedTitle: String? = null
+    private var embeddedArtist: String? = null
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
@@ -73,6 +75,22 @@ class AudioOutputMonitor(
         }
     }
 
+    fun clearEmbeddedMetadata() {
+        if (embeddedTitle == null && embeddedArtist == null) return
+        embeddedTitle = null
+        embeddedArtist = null
+        notifyStatus()
+    }
+
+    fun updateEmbeddedMetadata(title: String?, artist: String?) {
+        val nextTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: embeddedTitle
+        val nextArtist = artist?.trim()?.takeIf { it.isNotEmpty() } ?: embeddedArtist
+        if (nextTitle == embeddedTitle && nextArtist == embeddedArtist) return
+        embeddedTitle = nextTitle
+        embeddedArtist = nextArtist
+        notifyStatus()
+    }
+
     fun currentStatusBundle(): Bundle {
         return Bundle().apply {
             putBoolean(KEY_USB_CONNECTED, activeOutputType == OUTPUT_TYPE_USB)
@@ -81,6 +99,8 @@ class AudioOutputMonitor(
             sampleRateHz?.let { putInt(KEY_SAMPLE_RATE_HZ, it) }
             pcmEncodingToBitDepth(pcmEncoding)?.let { putInt(KEY_BIT_DEPTH, it) }
             bitrateBps?.let { putInt(KEY_BITRATE_BPS, it) }
+            embeddedTitle?.let { putString(KEY_EMBEDDED_TITLE, it) }
+            embeddedArtist?.let { putString(KEY_EMBEDDED_ARTIST, it) }
         }
     }
 
@@ -194,6 +214,8 @@ class AudioOutputMonitor(
         const val KEY_SAMPLE_RATE_HZ = "sampleRateHz"
         const val KEY_BIT_DEPTH = "bitDepth"
         const val KEY_BITRATE_BPS = "bitrateBps"
+        const val KEY_EMBEDDED_TITLE = "embeddedTitle"
+        const val KEY_EMBEDDED_ARTIST = "embeddedArtist"
 
         const val OUTPUT_TYPE_USB = "usb"
         const val OUTPUT_TYPE_BLUETOOTH = "bluetooth"

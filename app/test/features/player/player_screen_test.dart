@@ -31,6 +31,9 @@ class _FakeAudioPlayerService implements AudioPlayerService {
   int? get currentIndex => 0;
 
   @override
+  Track? get currentTrack => _playlist.isNotEmpty ? _playlist[0] : null;
+
+  @override
   Duration get currentPosition => position;
 
   @override
@@ -432,7 +435,9 @@ void main() {
 
       expect(find.byType(ShareStorySheet), findsOneWidget);
       expect(find.text('Share to Story'), findsOneWidget);
-      expect(find.text('Thumb Zone Record • 2024'), findsOneWidget);
+      expect(find.text('Thumb Zone Record • 2024'), findsNothing);
+      expect(find.text(testTrack.title), findsWidgets);
+      expect(find.text(testAlbum.artistName), findsWidgets);
       expect(find.text('HoardLib'), findsWidgets);
       expect(find.widgetWithText(FilledButton, 'Share'), findsOneWidget);
     },

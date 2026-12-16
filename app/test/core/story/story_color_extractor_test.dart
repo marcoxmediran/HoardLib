@@ -59,10 +59,13 @@ void main() {
       expect(topHsl.lightness, inInclusiveRange(0.24, 0.32));
       expect(bottomHsl.lightness, inInclusiveRange(0.12, 0.16));
 
-      // All background stops must stay dark enough for white text legibility.
+      // All background stops must stay dark enough for backdrop contrast,
+      // while the floating card remains light with dark ink.
       expect(palette.gradientTop.computeLuminance(), lessThan(0.16));
       expect(palette.gradientMiddle.computeLuminance(), lessThan(0.10));
       expect(palette.gradientBottom.computeLuminance(), lessThan(0.06));
+      expect(palette.cardSurface.computeLuminance(), greaterThan(0.85));
+      expect(palette.onCardPrimary.computeLuminance(), lessThan(0.05));
     });
 
     test(

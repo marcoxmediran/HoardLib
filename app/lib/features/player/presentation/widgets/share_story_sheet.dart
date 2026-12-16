@@ -8,6 +8,7 @@ import 'package:hoardlib/core/story/story_providers.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/presentation/widgets/story_card_widget.dart';
+import 'package:hoardlib/features/player/providers/audio_providers.dart';
 
 /// Opens a modal bottom sheet previewing the 9:16 story card for [track] and [album].
 Future<void> showShareStorySheet({
@@ -54,6 +55,8 @@ class _ShareStorySheetState extends ConsumerState<ShareStorySheet> {
   final GlobalKey _cardKey = GlobalKey();
   late final ImageProvider? _coverImageProvider;
   StoryPalette _palette = StoryPalette.fallback;
+  String? _displayTitle;
+  String? _displayArtist;
   bool _isSharing = false;
 
   @override
@@ -61,6 +64,7 @@ class _ShareStorySheetState extends ConsumerState<ShareStorySheet> {
     super.initState();
     _coverImageProvider = _resolveCoverImageProvider();
     _extractPalette();
+    _loadEmbeddedMetadata();
   }
 
   ImageProvider? _resolveCoverImageProvider() {
@@ -89,6 +93,31 @@ class _ShareStorySheetState extends ConsumerState<ShareStorySheet> {
     }
   }
 
+  Future<void> _loadEmbeddedMetadata() async {
+    final localMetadata = await ref
+        .read(trackMetadataServiceProvider)
+        .readFromLocalFile(widget.track.localFilePath);
+
+    String? title = localMetadata?.title;
+    String? artist = localMetadata?.artist;
+
+    if (title == null || artist == null) {
+      final audioService = ref.read(audioPlayerServiceProvider);
+      if (audioService.currentTrack?.id == widget.track.id) {
+        final outputStatus = audioService.currentAudioOutputStatus;
+        title ??= outputStatus.embeddedTitle;
+        artist ??= outputStatus.embeddedArtist;
+      }
+    }
+
+    if (mounted && (title != null || artist != null)) {
+      setState(() {
+        _displayTitle = title;
+        _displayArtist = artist;
+      });
+    }
+  }
+
   Future<void> _handleShare() async {
     if (_isSharing) return;
     setState(() => _isSharing = true);
@@ -96,10 +125,13 @@ class _ShareStorySheetState extends ConsumerState<ShareStorySheet> {
     try {
       final shareService = ref.read(storyShareServiceProvider);
       final pngBytes = await shareService.captureWidget(_cardKey);
+      final title = _displayTitle ?? widget.track.title;
+      final artist =
+          _displayArtist ??
+          widget.track.resolveArtistName(widget.album.artistName);
       await shareService.shareStoryImage(
         pngBytes: pngBytes,
-        subject:
-            '${widget.track.title} — ${widget.track.resolveArtistName(widget.album.artistName)}',
+        subject: '$title — $artist',
       );
     } catch (_) {
       if (mounted) {
@@ -171,6 +203,8 @@ class _ShareStorySheetState extends ConsumerState<ShareStorySheet> {
                         album: widget.album,
                         palette: _palette,
                         coverImageProvider: _coverImageProvider,
+                        displayTitle: _displayTitle,
+                        displayArtist: _displayArtist,
                       ),
                     ),
                   ),

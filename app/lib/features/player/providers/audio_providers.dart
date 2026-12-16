@@ -10,6 +10,7 @@ import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
 import 'package:hoardlib/features/player/services/lyrics_service.dart';
 import 'package:hoardlib/features/player/services/playback_state_store.dart';
+import 'package:hoardlib/features/player/services/track_metadata_service.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 
 /// Provides the singleton [AudioPlayerService] and disposes it with the container.
@@ -285,6 +286,11 @@ final audioControllerProvider = Provider<AudioController>((ref) {
 
 /// Provides the [LyricsService] for reading embedded offline track lyrics.
 final lyricsServiceProvider = Provider<LyricsService>((ref) => LyricsService());
+
+/// Provides the [TrackMetadataService] for reading embedded track title and artist tags.
+final trackMetadataServiceProvider = Provider<TrackMetadataService>(
+  (ref) => TrackMetadataService(),
+);
 
 /// Derives the currently active [Track] from the loaded album and queue index.
 final currentTrackProvider = Provider.autoDispose<Track?>((ref) {

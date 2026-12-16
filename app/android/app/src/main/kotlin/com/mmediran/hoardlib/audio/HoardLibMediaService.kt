@@ -9,6 +9,9 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -66,6 +69,14 @@ class HoardLibMediaService : MediaSessionService() {
             .build()
 
         exoPlayer.addAnalyticsListener(object : AnalyticsListener {
+            override fun onMediaItemTransition(
+                eventTime: AnalyticsListener.EventTime,
+                mediaItem: MediaItem?,
+                reason: Int,
+            ) {
+                outputMonitor.clearEmbeddedMetadata()
+            }
+
             override fun onAudioInputFormatChanged(
                 eventTime: AnalyticsListener.EventTime,
                 format: Format,
@@ -78,6 +89,14 @@ class HoardLibMediaService : MediaSessionService() {
                     pcmEncoding = format.pcmEncoding.takeIf { it != Format.NO_VALUE },
                     bitrateBps = bitrate,
                 )
+                format.metadata?.let(::extractEmbeddedMetadata)
+            }
+
+            override fun onMetadata(
+                eventTime: AnalyticsListener.EventTime,
+                metadata: Metadata,
+            ) {
+                extractEmbeddedMetadata(metadata)
             }
 
             override fun onAudioTrackInitialized(
@@ -137,6 +156,15 @@ class HoardLibMediaService : MediaSessionService() {
         mediaSession = null
         player = null
         super.onDestroy()
+    }
+
+    private fun extractEmbeddedMetadata(metadata: Metadata) {
+        val parsed = MediaMetadata.Builder().populateFromMetadata(metadata).build()
+        val title = parsed.title?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val artist = (parsed.artist ?: parsed.albumArtist)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        if (title != null || artist != null) {
+            outputMonitor.updateEmbeddedMetadata(title = title, artist = artist)
+        }
     }
 
     private inner class SessionCallback : MediaSession.Callback {
