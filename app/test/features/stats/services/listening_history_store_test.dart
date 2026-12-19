@@ -104,4 +104,134 @@ void main() {
     expect(historyFile.existsSync(), isFalse);
     expect(await store.loadAll(), isEmpty);
   });
+
+  test('encodeJsonl sorts events chronologically and handles empty list', () {
+    expect(ListeningHistoryStore.encodeJsonl(const []), isEmpty);
+
+    const newer = PlayEvent(
+      playedAtMs: 2000,
+      trackId: 2,
+      trackTitle: 'B',
+      albumId: 10,
+      albumTitle: 'Album',
+      artistId: 1,
+      artistName: 'Artist',
+      listenedMs: 30000,
+    );
+    const older = PlayEvent(
+      playedAtMs: 1000,
+      trackId: 1,
+      trackTitle: 'A',
+      albumId: 10,
+      albumTitle: 'Album',
+      artistId: 1,
+      artistName: 'Artist',
+      listenedMs: 40000,
+    );
+
+    final encoded = ListeningHistoryStore.encodeJsonl([newer, older]);
+    expect(encoded.endsWith('\n'), isTrue);
+    final parsed = ListeningHistoryStore.parseImportContent(encoded);
+    expect(parsed.skippedCount, 0);
+    expect(parsed.events, [older, newer]);
+  });
+
+  test('parseImportContent parses JSONL and JSON arrays while skipping invalid entries', () {
+    const jsonlRaw = '''
+{"playedAtMs":2000,"trackId":2,"trackTitle":"B","albumId":10,"albumTitle":"Album","artistId":1,"artistName":"Artist","listenedMs":30000}
+
+{not valid json}
+{"foo":"bar"}
+{"playedAtMs":0,"trackId":3,"listenedMs":30000}
+{"playedAtMs":1000,"trackId":1,"trackTitle":"A","albumId":10,"albumTitle":"Album","artistId":1,"artistName":"Artist","listenedMs":45000}
+''';
+
+    final jsonlResult = ListeningHistoryStore.parseImportContent(jsonlRaw);
+    expect(jsonlResult.events.map((e) => e.trackId).toList(), [1, 2]);
+    expect(jsonlResult.skippedCount, 3);
+
+    const arrayRaw = '''
+[
+  {"playedAtMs":3000,"trackId":3,"trackTitle":"C","albumId":11,"albumTitle":"Album 2","artistId":2,"artistName":"Artist 2","listenedMs":50000},
+  "bad-item",
+  {"playedAtMs":1500,"trackId":4,"trackTitle":"D","albumId":11,"albumTitle":"Album 2","artistId":2,"artistName":"Artist 2","listenedMs":-5}
+]
+''';
+
+    final arrayResult = ListeningHistoryStore.parseImportContent(arrayRaw);
+    expect(arrayResult.events.map((e) => e.trackId).toList(), [3]);
+    expect(arrayResult.skippedCount, 2);
+  });
+
+  test(
+    'mergeEvents deduplicates against existing and incoming events and sorts',
+    () {
+      const e1 = PlayEvent(
+        playedAtMs: 1000,
+        trackId: 1,
+        trackTitle: 'One',
+        albumId: 10,
+        albumTitle: 'Album',
+        artistId: 1,
+        artistName: 'Artist',
+        listenedMs: 30000,
+      );
+      const e2 = PlayEvent(
+        playedAtMs: 2000,
+        trackId: 2,
+        trackTitle: 'Two',
+        albumId: 10,
+        albumTitle: 'Album',
+        artistId: 1,
+        artistName: 'Artist',
+        listenedMs: 40000,
+      );
+      const e3 = PlayEvent(
+        playedAtMs: 1500,
+        trackId: 3,
+        trackTitle: 'Three',
+        albumId: 10,
+        albumTitle: 'Album',
+        artistId: 1,
+        artistName: 'Artist',
+        listenedMs: 35000,
+      );
+
+      final result = ListeningHistoryStore.mergeEvents([e1, e2], [e2, e3, e3]);
+      expect(result.merged, [e1, e3, e2]);
+      expect(result.addedCount, 1);
+      expect(result.duplicateCount, 2);
+    },
+  );
+
+  test('replaceAll overwrites file sorted and deletes when empty', () async {
+    const e1 = PlayEvent(
+      playedAtMs: 1000,
+      trackId: 1,
+      trackTitle: 'One',
+      albumId: 10,
+      albumTitle: 'Album',
+      artistId: 1,
+      artistName: 'Artist',
+      listenedMs: 30000,
+    );
+    const e2 = PlayEvent(
+      playedAtMs: 2000,
+      trackId: 2,
+      trackTitle: 'Two',
+      albumId: 10,
+      albumTitle: 'Album',
+      artistId: 1,
+      artistName: 'Artist',
+      listenedMs: 40000,
+    );
+
+    await store.append(e2);
+    await store.replaceAll([e2, e1]);
+    expect(await store.loadAll(), [e1, e2]);
+
+    await store.replaceAll(const []);
+    expect(historyFile.existsSync(), isFalse);
+    expect(await store.loadAll(), isEmpty);
+  });
 }

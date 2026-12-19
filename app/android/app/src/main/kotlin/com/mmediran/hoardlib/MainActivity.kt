@@ -29,6 +29,8 @@ class MainActivity : FlutterActivity() {
     private var eventSink: EventChannel.EventSink? = null
     private var pendingOpenPlayer = false
     private var pendingAutoPlay = false
+    private var pendingFileResult: MethodChannel.Result? = null
+    private var pendingSaveContent: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,6 +117,11 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
                 handleMethodCall(call, result)
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FILE_IO_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                handleFileIoMethodCall(call, result)
             }
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
@@ -369,9 +376,107 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun handleFileIoMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "saveTextFile" -> {
+                if (pendingFileResult != null) {
+                    result.error("BUSY", "Another file operation is in progress", null)
+                    return
+                }
+                val fileName = call.argument<String>("fileName") ?: "export.jsonl"
+                val content = call.argument<String>("content") ?: ""
+                val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
+                pendingFileResult = result
+                pendingSaveContent = content
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mimeType
+                    putExtra(Intent.EXTRA_TITLE, fileName)
+                }
+                startActivityForResult(intent, REQUEST_CODE_SAVE_FILE)
+            }
+            "pickTextFile" -> {
+                if (pendingFileResult != null) {
+                    result.error("BUSY", "Another file operation is in progress", null)
+                    return
+                }
+                pendingFileResult = result
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                startActivityForResult(intent, REQUEST_CODE_PICK_FILE)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        when (requestCode) {
+            REQUEST_CODE_SAVE_FILE -> {
+                val pendingResult = pendingFileResult
+                val contentToSave = pendingSaveContent
+                pendingFileResult = null
+                pendingSaveContent = null
+                if (pendingResult == null) return
+
+                val uri = data?.data
+                if (resultCode != RESULT_OK || uri == null) {
+                    pendingResult.success(false)
+                    return
+                }
+
+                val bytes = (contentToSave ?: "").toByteArray(Charsets.UTF_8)
+                val mainHandler = Handler(Looper.getMainLooper())
+                Thread {
+                    try {
+                        val outputStream = contentResolver.openOutputStream(uri, "wt")
+                            ?: contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Unable to open output stream for selected file")
+                        outputStream.use { stream ->
+                            stream.write(bytes)
+                            stream.flush()
+                        }
+                        mainHandler.post { pendingResult.success(true) }
+                    } catch (e: Exception) {
+                        mainHandler.post { pendingResult.error("IO_ERROR", e.message, null) }
+                    }
+                }.start()
+            }
+            REQUEST_CODE_PICK_FILE -> {
+                val pendingResult = pendingFileResult
+                pendingFileResult = null
+                if (pendingResult == null) return
+
+                val uri = data?.data
+                if (resultCode != RESULT_OK || uri == null) {
+                    pendingResult.success(null)
+                    return
+                }
+
+                val mainHandler = Handler(Looper.getMainLooper())
+                Thread {
+                    try {
+                        val inputStream = contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("Unable to open input stream for selected file")
+                        val text = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        mainHandler.post { pendingResult.success(text) }
+                    } catch (e: Exception) {
+                        mainHandler.post { pendingResult.error("IO_ERROR", e.message, null) }
+                    }
+                }.start()
+            }
+            else -> super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
     companion object {
         private const val METHOD_CHANNEL = "com.mmediran.hoardlib/audio"
         private const val EVENT_CHANNEL = "com.mmediran.hoardlib/audio_events"
+        private const val FILE_IO_CHANNEL = "com.mmediran.hoardlib/file_io"
+        private const val REQUEST_CODE_SAVE_FILE = 4101
+        private const val REQUEST_CODE_PICK_FILE = 4102
         private const val POSITION_UPDATE_MS = 250L
         const val EXTRA_OPEN_PLAYER = "com.mmediran.hoardlib.EXTRA_OPEN_PLAYER"
         const val EXTRA_AUTO_PLAY = "com.mmediran.hoardlib.EXTRA_AUTO_PLAY"

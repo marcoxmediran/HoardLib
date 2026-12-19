@@ -6,7 +6,9 @@ import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
+import 'package:hoardlib/features/stats/models/play_event.dart';
 import 'package:hoardlib/features/stats/providers/stats_providers.dart';
+import 'package:hoardlib/features/stats/services/listening_history_store.dart';
 
 /// Modal bottom sheet for server configuration, library scans, theme, and storage info.
 class SettingsDialog extends ConsumerStatefulWidget {
@@ -31,6 +33,7 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
   bool _testingConnection = false;
   bool? _connectionSuccess;
   String? _testMessage;
+  bool _isTransferringHistory = false;
 
   @override
   void initState() {
@@ -443,12 +446,47 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                   loading: () => const Text('Loading listening history...'),
                   error: (_, _) => const Text('Listening history unavailable'),
                 ),
-                trailing: TextButton(
-                  onPressed:
-                      (listeningHistoryAsync.valueOrNull?.isNotEmpty ?? false)
-                      ? () => _confirmClearHistory(context)
-                      : null,
-                  child: const Text('Clear'),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed:
+                          !_isTransferringHistory &&
+                              (listeningHistoryAsync.valueOrNull?.isNotEmpty ??
+                                  false)
+                          ? () => _exportHistory(
+                              context,
+                              listeningHistoryAsync.valueOrNull ?? const [],
+                            )
+                          : null,
+                      icon: const Icon(Icons.upload_file_rounded, size: 18),
+                      label: const Text('Export'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: !_isTransferringHistory
+                          ? () => _importHistory(
+                              context,
+                              listeningHistoryAsync.valueOrNull ?? const [],
+                            )
+                          : null,
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: const Text('Import'),
+                    ),
+                    TextButton.icon(
+                      onPressed:
+                          !_isTransferringHistory &&
+                              (listeningHistoryAsync.valueOrNull?.isNotEmpty ??
+                                  false)
+                          ? () => _confirmClearHistory(context)
+                          : null,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      label: const Text('Clear'),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -456,6 +494,151 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
         );
       },
     );
+  }
+
+  Future<void> _exportHistory(
+    BuildContext context,
+    List<PlayEvent> events,
+  ) async {
+    setState(() => _isTransferringHistory = true);
+    try {
+      final saved = await ref
+          .read(listeningHistoryBackupServiceProvider)
+          .exportHistory(events);
+      if (!saved || !context.mounted) return;
+      final label = events.length == 1 ? 'play' : 'plays';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Exported ${events.length} $label')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppErrorFormatter.format(
+              e,
+              fallback: 'Failed to export listening history.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isTransferringHistory = false);
+      }
+    }
+  }
+
+  Future<void> _importHistory(
+    BuildContext context,
+    List<PlayEvent> existingEvents,
+  ) async {
+    setState(() => _isTransferringHistory = true);
+    try {
+      final raw = await ref
+          .read(listeningHistoryBackupServiceProvider)
+          .pickImportFileContent();
+      if (raw == null) return;
+
+      final parsed = ListeningHistoryStore.parseImportContent(raw);
+      if (parsed.events.isEmpty) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No valid listening history entries found in the selected file.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      if (!context.mounted) return;
+      final count = parsed.events.length;
+      final playLabel = count == 1 ? 'play' : 'plays';
+      final skippedNote = parsed.skippedCount > 0
+          ? ' (${parsed.skippedCount} invalid '
+                '${parsed.skippedCount == 1 ? 'entry' : 'entries'} skipped)'
+          : '';
+      final hasExisting = existingEvents.isNotEmpty;
+
+      final action = await showDialog<_ImportHistoryAction>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Import Listening History'),
+          content: Text(
+            hasExisting
+                ? 'Found $count $playLabel$skippedNote. '
+                      'Would you like to merge with your existing history or replace it?'
+                : 'Found $count $playLabel$skippedNote. Import into your listening history?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            if (hasExisting)
+              TextButton(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, _ImportHistoryAction.replace),
+                child: const Text('Replace'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                hasExisting
+                    ? _ImportHistoryAction.merge
+                    : _ImportHistoryAction.replace,
+              ),
+              child: Text(hasExisting ? 'Merge' : 'Import'),
+            ),
+          ],
+        ),
+      );
+      if (action == null) return;
+
+      final notifier = ref.read(listeningHistoryProvider.notifier);
+      String message;
+      switch (action) {
+        case _ImportHistoryAction.merge:
+          final result = await notifier.mergeImportedEvents(parsed.events);
+          final addedLabel = result.addedCount == 1 ? 'play' : 'plays';
+          final dupLabel = result.duplicateCount == 1
+              ? 'duplicate'
+              : 'duplicates';
+          final dupNote = result.duplicateCount > 0
+              ? ' (${result.duplicateCount} $dupLabel skipped)'
+              : '';
+          message = 'Imported ${result.addedCount} new $addedLabel$dupNote';
+        case _ImportHistoryAction.replace:
+          final replacedCount = await notifier.replaceWithImportedEvents(
+            parsed.events,
+          );
+          final replacedLabel = replacedCount == 1 ? 'play' : 'plays';
+          message =
+              'Replaced listening history with $replacedCount $replacedLabel';
+      }
+
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppErrorFormatter.format(
+              e,
+              fallback: 'Failed to import listening history.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isTransferringHistory = false);
+      }
+    }
   }
 
   Future<void> _confirmClearHistory(BuildContext context) async {
@@ -488,3 +671,5 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
     }
   }
 }
+
+enum _ImportHistoryAction { merge, replace }

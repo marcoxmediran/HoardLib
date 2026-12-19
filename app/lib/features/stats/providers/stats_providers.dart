@@ -5,9 +5,16 @@ import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/stats/models/listening_stats.dart';
 import 'package:hoardlib/features/stats/models/play_event.dart';
 import 'package:hoardlib/features/stats/models/stats_time_range.dart';
+import 'package:hoardlib/features/stats/services/listening_history_backup_service.dart';
 import 'package:hoardlib/features/stats/services/listening_history_store.dart';
 import 'package:hoardlib/features/stats/services/playback_tracker.dart';
 import 'package:hoardlib/features/stats/services/stats_aggregator.dart';
+
+/// Provides the [ListeningHistoryBackupService] for SAF export/import.
+final listeningHistoryBackupServiceProvider =
+    Provider<ListeningHistoryBackupService>(
+      (ref) => const ListeningHistoryBackupService(),
+    );
 
 /// Provides the local [ListeningHistoryStore] instance.
 final listeningHistoryStoreProvider = Provider<ListeningHistoryStore>(
@@ -42,6 +49,34 @@ class ListeningHistoryNotifier
     if (!mounted) return;
     final current = state.valueOrNull ?? const <PlayEvent>[];
     state = AsyncValue.data([...current, event]);
+  }
+
+  /// Merges [incoming] events into persisted history, deduplicating exact matches.
+  Future<HistoryMergeResult> mergeImportedEvents(
+    List<PlayEvent> incoming,
+  ) async {
+    await _initialLoad;
+    final current = state.valueOrNull ?? const <PlayEvent>[];
+    final result = ListeningHistoryStore.mergeEvents(current, incoming);
+    await _store.replaceAll(result.merged);
+    if (mounted) {
+      state = AsyncValue.data(result.merged);
+    }
+    return result;
+  }
+
+  /// Replaces persisted history with deduplicated [incoming] events.
+  Future<int> replaceWithImportedEvents(List<PlayEvent> incoming) async {
+    await _initialLoad;
+    final deduped = ListeningHistoryStore.mergeEvents(
+      const <PlayEvent>[],
+      incoming,
+    ).merged;
+    await _store.replaceAll(deduped);
+    if (mounted) {
+      state = AsyncValue.data(deduped);
+    }
+    return deduped.length;
   }
 
   /// Clears all locally persisted listening history.
