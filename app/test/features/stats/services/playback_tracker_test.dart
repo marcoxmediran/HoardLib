@@ -242,4 +242,168 @@ void main() {
       expect(recorded, hasLength(1));
     },
   );
+
+  group('compilation artist ID resolution', () {
+    test(
+      'records artistId 0 when distinct track artist has null artistId',
+      () async {
+        const compTrack = Track(
+          id: 201,
+          title: 'Compilation Track',
+          trackNumber: 1,
+          fileSizeBytes: 3000000,
+          extension: 'flac',
+          streamUrl: '/tracks/201/stream',
+          artistName: 'Guest Artist',
+        );
+        const compAlbum = Album(
+          id: 50,
+          title: 'Summer Hits',
+          year: 2026,
+          listened: false,
+          hasCover: true,
+          coverUrl: '/albums/50/cover',
+          downloadUrl: '/albums/50/download',
+          artistName: 'Compilations',
+          artistId: 42,
+          tracks: [compTrack],
+        );
+
+        final compTracker = PlaybackTracker(
+          service,
+          getCurrentAlbum: () => compAlbum,
+          onPlayRecorded: (event) async => recorded.add(event),
+          clock: () => now,
+        )..start();
+        addTearDown(compTracker.dispose);
+
+        service.setQueue(compAlbum.tracks, 0);
+        service.durationController.add(const Duration(minutes: 3));
+        service.playerStateController.add(
+          const PlayerState(
+            playing: true,
+            processingState: ProcessingState.ready,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        now = now.add(const Duration(seconds: 35));
+        await compTracker.flush();
+
+        // Both the group-level tracker and compTracker observe service events;
+        // assert on the event recorded for compAlbum.
+        final event = recorded.singleWhere((e) => e.albumId == 50);
+        expect(event.artistId, 0);
+        expect(event.artistName, 'Guest Artist');
+        expect(event.albumArtistId, 42);
+        expect(event.albumArtistName, 'Compilations');
+      },
+    );
+
+    test(
+      'records artistId 0 when distinct track artist shares album artistId',
+      () async {
+        const compTrack = Track(
+          id: 202,
+          title: 'Shared ID Track',
+          trackNumber: 1,
+          fileSizeBytes: 3000000,
+          extension: 'flac',
+          streamUrl: '/tracks/202/stream',
+          artistName: 'Another Artist',
+          artistId: 42,
+        );
+        const compAlbum = Album(
+          id: 51,
+          title: 'Winter Hits',
+          year: 2026,
+          listened: false,
+          hasCover: true,
+          coverUrl: '/albums/51/cover',
+          downloadUrl: '/albums/51/download',
+          artistName: 'Compilations',
+          artistId: 42,
+          tracks: [compTrack],
+        );
+
+        final compTracker = PlaybackTracker(
+          service,
+          getCurrentAlbum: () => compAlbum,
+          onPlayRecorded: (event) async => recorded.add(event),
+          clock: () => now,
+        )..start();
+        addTearDown(compTracker.dispose);
+
+        service.setQueue(compAlbum.tracks, 0);
+        service.durationController.add(const Duration(minutes: 3));
+        service.playerStateController.add(
+          const PlayerState(
+            playing: true,
+            processingState: ProcessingState.ready,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        now = now.add(const Duration(seconds: 35));
+        await compTracker.flush();
+
+        final event = recorded.singleWhere((e) => e.albumId == 51);
+        expect(event.artistId, 0);
+        expect(event.artistName, 'Another Artist');
+        expect(event.albumArtistId, 42);
+        expect(event.albumArtistName, 'Compilations');
+      },
+    );
+
+    test('keeps album artistId when track artist matches album artist case-insensitively', () async {
+      const matchingTrack = Track(
+        id: 203,
+        title: 'Matching Artist Track',
+        trackNumber: 1,
+        fileSizeBytes: 3000000,
+        extension: 'flac',
+        streamUrl: '/tracks/203/stream',
+        artistName: 'compilations',
+      );
+      const compAlbum = Album(
+        id: 52,
+        title: 'House Mix',
+        year: 2026,
+        listened: false,
+        hasCover: true,
+        coverUrl: '/albums/52/cover',
+        downloadUrl: '/albums/52/download',
+        artistName: 'Compilations',
+        artistId: 42,
+        tracks: [matchingTrack],
+      );
+
+      final compTracker = PlaybackTracker(
+        service,
+        getCurrentAlbum: () => compAlbum,
+        onPlayRecorded: (event) async => recorded.add(event),
+        clock: () => now,
+      )..start();
+      addTearDown(compTracker.dispose);
+
+      service.setQueue(compAlbum.tracks, 0);
+      service.durationController.add(const Duration(minutes: 3));
+      service.playerStateController.add(
+        const PlayerState(
+          playing: true,
+          processingState: ProcessingState.ready,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      now = now.add(const Duration(seconds: 35));
+      await compTracker.flush();
+
+      final event = recorded.singleWhere((e) => e.albumId == 52);
+      expect(event.artistId, 42);
+      expect(event.artistName, 'compilations');
+      expect(event.albumArtistId, 42);
+      expect(event.albumArtistName, 'Compilations');
+    });
+  });
 }

@@ -378,5 +378,187 @@ void main() {
       expect(stats.topAlbums.single.artistId, 15);
       expect(stats.topAlbums.single.artistName, 'Solo Artist');
     });
+
+    test('separates pre-fix compilation events sharing albumArtistId across track artists', () {
+      final events = [
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 10, 10),
+          trackId: 201,
+          trackTitle: 'First Song',
+          albumId: 600,
+          albumTitle: 'Comp Vol. 1',
+          artistId: 42,
+          artistName: 'Artist Alpha',
+          albumArtistId: 42,
+          albumArtistName: 'Compilations',
+          listenedMs: 180000,
+          albumHasCover: true,
+          albumCoverUrl: '/albums/600/cover',
+        ),
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 11, 10),
+          trackId: 202,
+          trackTitle: 'Second Song',
+          albumId: 600,
+          albumTitle: 'Comp Vol. 1',
+          artistId: 42,
+          artistName: 'Artist Alpha',
+          albumArtistId: 42,
+          albumArtistName: 'Compilations',
+          listenedMs: 120000,
+          albumHasCover: true,
+          albumCoverUrl: '/albums/600/cover',
+        ),
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 12, 10),
+          trackId: 203,
+          trackTitle: 'Third Song',
+          albumId: 600,
+          albumTitle: 'Comp Vol. 1',
+          artistId: 42,
+          artistName: 'Artist Beta',
+          albumArtistId: 42,
+          albumArtistName: 'Compilations',
+          listenedMs: 240000,
+          albumHasCover: true,
+          albumCoverUrl: '/albums/600/cover',
+        ),
+      ];
+
+      final stats = StatsAggregator.compute(
+        events: events,
+        filter: filter,
+        sortBy: StatsSortBy.plays,
+        now: referenceNow,
+      );
+
+      expect(stats.topArtists, hasLength(2));
+      expect(stats.uniqueArtists, 2);
+
+      final alpha = stats.topArtists[0];
+      expect(alpha.name, 'Artist Alpha');
+      expect(alpha.artistId, 0);
+      expect(alpha.playCount, 2);
+      expect(alpha.totalListenedMs, 300000);
+      expect(alpha.topAlbumHasCover, isTrue);
+      expect(alpha.topAlbumCoverUrl, '/albums/600/cover');
+
+      final beta = stats.topArtists[1];
+      expect(beta.name, 'Artist Beta');
+      expect(beta.artistId, 0);
+      expect(beta.playCount, 1);
+      expect(beta.totalListenedMs, 240000);
+      expect(beta.topAlbumHasCover, isTrue);
+      expect(beta.topAlbumCoverUrl, '/albums/600/cover');
+
+      expect(stats.topAlbums.single.artistId, 42);
+      expect(stats.topAlbums.single.artistName, 'Compilations');
+      expect(stats.topTracks.map((t) => t.artistId), everyElement(0));
+    });
+
+    test('merges artist across solo album and pre-fix or post-fix compilation plays', () {
+      final events = [
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 10, 10),
+          trackId: 301,
+          trackTitle: 'Solo Track',
+          albumId: 700,
+          albumTitle: 'Solo LP',
+          artistId: 10,
+          artistName: 'Aurora Band',
+          albumArtistId: 10,
+          albumArtistName: 'Aurora Band',
+          listenedMs: 200000,
+          albumHasCover: true,
+          albumCoverUrl: '/albums/700/cover',
+        ),
+        // Pre-fix compilation play carrying Compilations albumArtistId
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 11, 10),
+          trackId: 302,
+          trackTitle: 'Comp Track 1',
+          albumId: 701,
+          albumTitle: 'Comp Vol. 2',
+          artistId: 42,
+          artistName: 'aurora band',
+          albumArtistId: 42,
+          albumArtistName: 'Compilations',
+          listenedMs: 150000,
+          albumHasCover: true,
+          albumCoverUrl: '/albums/701/cover',
+        ),
+        // Post-fix compilation play with artistId 0
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 12, 10),
+          trackId: 303,
+          trackTitle: 'Comp Track 2',
+          albumId: 701,
+          albumTitle: 'Comp Vol. 2',
+          artistId: 0,
+          artistName: 'Aurora Band',
+          albumArtistId: 42,
+          albumArtistName: 'Compilations',
+          listenedMs: 100000,
+          albumHasCover: true,
+          albumCoverUrl: '/albums/701/cover',
+        ),
+      ];
+
+      final stats = StatsAggregator.compute(
+        events: events,
+        filter: filter,
+        sortBy: StatsSortBy.plays,
+        now: referenceNow,
+      );
+
+      expect(stats.topArtists, hasLength(1));
+      final artist = stats.topArtists.single;
+      expect(artist.artistId, 10);
+      expect(artist.name, 'Aurora Band');
+      expect(artist.playCount, 3);
+      expect(artist.totalListenedMs, 450000);
+      expect(artist.uniqueAlbumCount, 2);
+      expect(artist.uniqueTrackCount, 3);
+      expect(artist.topAlbumHasCover, isTrue);
+      expect(artist.topAlbumCoverUrl, '/albums/700/cover');
+    });
+
+    test('separates legacy compilation events sharing artistId without albumArtistName or lookup', () {
+      final legacyEvents = [
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 10, 10),
+          trackId: 401,
+          trackTitle: 'Old Comp A',
+          albumId: 800,
+          albumTitle: 'Old Compilation',
+          artistId: 99,
+          artistName: 'Legacy One',
+          listenedMs: 180000,
+        ),
+        makeEvent(
+          playedAtLocal: DateTime(2026, 12, 11, 10),
+          trackId: 402,
+          trackTitle: 'Old Comp B',
+          albumId: 800,
+          albumTitle: 'Old Compilation',
+          artistId: 99,
+          artistName: 'Legacy Two',
+          listenedMs: 240000,
+        ),
+      ];
+
+      final stats = StatsAggregator.compute(
+        events: legacyEvents,
+        filter: filter,
+        sortBy: StatsSortBy.plays,
+        now: referenceNow,
+      );
+
+      expect(stats.topArtists, hasLength(2));
+      expect(stats.topArtists.map((a) => a.name), ['Legacy Two', 'Legacy One']);
+      expect(stats.topArtists.map((a) => a.artistId), everyElement(0));
+      expect(stats.topAlbums.single.artistId, 0);
+      expect(stats.topAlbums.single.artistName, 'Various Artists');
+    });
   });
 }

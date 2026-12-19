@@ -221,14 +221,26 @@ class PlaybackTracker {
     if (session.accumulatedMs < threshold) return;
 
     session.committed = true;
+    final resolvedArtistName = session.track.resolveArtistName(
+      session.album.artistName,
+    );
+    final matchesAlbumArtist =
+        resolvedArtistName.trim().toLowerCase() ==
+        session.album.artistName.trim().toLowerCase();
+    final resolvedArtistId = matchesAlbumArtist
+        ? (session.track.artistId ?? session.album.artistId)
+        : (session.track.artistId != null &&
+                  session.track.artistId != session.album.artistId
+              ? session.track.artistId!
+              : 0);
     final event = PlayEvent(
       playedAtMs: _clock().toUtc().millisecondsSinceEpoch,
       trackId: session.track.id,
       trackTitle: session.track.title,
       albumId: session.album.id,
       albumTitle: session.album.title,
-      artistId: session.track.artistId ?? session.album.artistId,
-      artistName: session.track.resolveArtistName(session.album.artistName),
+      artistId: resolvedArtistId,
+      artistName: resolvedArtistName,
       albumArtistId: session.album.artistId,
       albumArtistName: session.album.artistName,
       listenedMs: session.accumulatedMs,

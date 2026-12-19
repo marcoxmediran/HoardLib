@@ -21,32 +21,70 @@ class StatsAggregator {
     final albumGroups = <int, _AlbumAccumulator>{};
     final artistGroups = <String, _ArtistAccumulator>{};
 
-    var totalPlays = 0;
-    var totalListenedMs = 0;
+    final filteredEvents =
+        <({PlayEvent event, String artistKey, int candidateArtistId})>[];
+    final artistKeysByCandidateId = <int, Set<String>>{};
 
     for (final event in events) {
       final playedAt = event.playedAt;
       if (start != null && playedAt.isBefore(start)) continue;
       if (end != null && playedAt.isAfter(end)) continue;
 
+      final artistKey = _artistKey(event.artistId, event.artistName);
+      final candidateArtistId = _candidateArtistId(
+        event,
+        albumArtistsById[event.albumId],
+      );
+      if (candidateArtistId > 0) {
+        artistKeysByCandidateId
+            .putIfAbsent(candidateArtistId, () => <String>{})
+            .add(artistKey);
+      }
+      filteredEvents.add((
+        event: event,
+        artistKey: artistKey,
+        candidateArtistId: candidateArtistId,
+      ));
+    }
+
+    var totalPlays = 0;
+    var totalListenedMs = 0;
+
+    for (final entry in filteredEvents) {
+      final event = entry.event;
+      final effectiveArtistId =
+          entry.candidateArtistId > 0 &&
+              artistKeysByCandidateId[entry.candidateArtistId]!.length == 1
+          ? entry.candidateArtistId
+          : 0;
+
       totalPlays++;
       totalListenedMs += event.listenedMs;
 
       trackGroups
-          .putIfAbsent(event.trackId, () => _TrackAccumulator.fromEvent(event))
-          .add(event);
+          .putIfAbsent(
+            event.trackId,
+            () => _TrackAccumulator.fromEvent(
+              event,
+              effectiveArtistId: effectiveArtistId,
+            ),
+          )
+          .add(event, effectiveArtistId: effectiveArtistId);
 
       albumGroups
           .putIfAbsent(event.albumId, () => _AlbumAccumulator.fromEvent(event))
           .add(event);
 
-      final artistKey = _artistKey(event.artistId, event.artistName);
       artistGroups
           .putIfAbsent(
-            artistKey,
-            () => _ArtistAccumulator.fromEvent(event, artistKey),
+            entry.artistKey,
+            () => _ArtistAccumulator.fromEvent(
+              event,
+              entry.artistKey,
+              effectiveArtistId: effectiveArtistId,
+            ),
           )
-          .add(event);
+          .add(event, effectiveArtistId: effectiveArtistId);
     }
 
     final topTracks = trackGroups.values.map((acc) => acc.build()).toList()
@@ -147,15 +185,43 @@ class StatsAggregator {
     return labelA.toLowerCase().compareTo(labelB.toLowerCase());
   }
 
-  static String _artistKey(int artistId, String artistName) =>
-      artistId > 0 ? 'id:$artistId' : 'name:${artistName.trim().toLowerCase()}';
+  static int _candidateArtistId(
+    PlayEvent event,
+    ({int artistId, String artistName})? fallbackAlbumArtist,
+  ) {
+    if (event.artistId <= 0) return 0;
+
+    final albumArtistId = event.albumArtistId ?? fallbackAlbumArtist?.artistId;
+    final explicitAlbumArtistName = event.albumArtistName?.trim();
+    final albumArtistName =
+        (explicitAlbumArtistName != null && explicitAlbumArtistName.isNotEmpty)
+        ? explicitAlbumArtistName
+        : fallbackAlbumArtist?.artistName.trim();
+
+    if (albumArtistId != null &&
+        event.artistId == albumArtistId &&
+        albumArtistName != null &&
+        albumArtistName.isNotEmpty &&
+        event.artistName.trim().toLowerCase() !=
+            albumArtistName.toLowerCase()) {
+      return 0;
+    }
+
+    return event.artistId;
+  }
+
+  static String _artistKey(int artistId, String artistName) {
+    final normalized = artistName.trim().toLowerCase();
+    if (normalized.isNotEmpty) return 'name:$normalized';
+    return artistId > 0 ? 'id:$artistId' : 'name:';
+  }
 }
 
 class _TrackAccumulator {
-  _TrackAccumulator.fromEvent(PlayEvent event)
+  _TrackAccumulator.fromEvent(PlayEvent event, {required int effectiveArtistId})
     : trackId = event.trackId,
       title = event.trackTitle,
-      artistId = event.artistId,
+      artistId = effectiveArtistId,
       artistName = event.artistName,
       albumId = event.albumId,
       albumTitle = event.albumTitle,
@@ -175,11 +241,11 @@ class _TrackAccumulator {
   int playCount = 0;
   int totalListenedMs = 0;
 
-  void add(PlayEvent event) {
+  void add(PlayEvent event, {required int effectiveArtistId}) {
     playCount++;
     totalListenedMs += event.listenedMs;
     title = event.trackTitle;
-    artistId = event.artistId;
+    artistId = effectiveArtistId;
     artistName = event.artistName;
     albumId = event.albumId;
     albumTitle = event.albumTitle;
@@ -302,9 +368,14 @@ class _AlbumAccumulator {
 }
 
 class _ArtistAccumulator {
-  _ArtistAccumulator.fromEvent(PlayEvent event, this.key)
-    : artistId = event.artistId,
-      name = event.artistName;
+  _ArtistAccumulator.fromEvent(
+    PlayEvent event,
+    this.key, {
+    required int effectiveArtistId,
+  }) : artistId = effectiveArtistId,
+       name = event.artistName.trim().isEmpty
+           ? event.artistName
+           : event.artistName.trim();
 
   final String key;
   int artistId;
@@ -316,7 +387,7 @@ class _ArtistAccumulator {
   final Map<int, _ArtistAlbumMetrics> albumMetrics =
       <int, _ArtistAlbumMetrics>{};
 
-  void add(PlayEvent event) {
+  void add(PlayEvent event, {required int effectiveArtistId}) {
     playCount++;
     totalListenedMs += event.listenedMs;
     uniqueTrackIds.add(event.trackId);
@@ -324,10 +395,13 @@ class _ArtistAccumulator {
     albumMetrics
         .putIfAbsent(event.albumId, () => _ArtistAlbumMetrics.fromEvent(event))
         .add(event);
-    if (event.artistId > 0) {
-      artistId = event.artistId;
+    if (effectiveArtistId > 0) {
+      artistId = effectiveArtistId;
     }
-    name = event.artistName;
+    final trimmedName = event.artistName.trim();
+    if (trimmedName.isNotEmpty) {
+      name = trimmedName;
+    }
   }
 
   ArtistStat build({AlbumStat? topAlbum, required StatsSortBy sortBy}) {
