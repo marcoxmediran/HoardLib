@@ -7,25 +7,11 @@ import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
 import 'package:hoardlib/features/downloads/presentation/screens/downloads_screen.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
-import 'package:hoardlib/features/downloads/services/download_service.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/artist.dart';
 import 'package:hoardlib/features/library/presentation/screens/library_screen.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-class _FakeDownloadedAlbumsNotifier extends DownloadedAlbumsNotifier {
-  _FakeDownloadedAlbumsNotifier(
-    List<Album> albums,
-    DownloadService service,
-    Ref ref,
-  ) : super(service, ref) {
-    state = albums;
-  }
-
-  @override
-  void loadDownloadedAlbums() {}
-}
 
 void main() {
   testWidgets(
@@ -310,12 +296,8 @@ void main() {
         key: const ValueKey('downloads_scope'),
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
-          downloadedAlbumsProvider.overrideWith(
-            (ref) => _FakeDownloadedAlbumsNotifier(
-              const [offlineAlbum],
-              ref.watch(downloadServiceProvider),
-              ref,
-            ),
+          downloadedAlbumsProvider.overrideWithBuild(
+            (ref, notifier) => const [offlineAlbum],
           ),
         ],
         child: const MaterialApp(home: Scaffold(body: DownloadsScreen())),

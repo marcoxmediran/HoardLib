@@ -133,10 +133,8 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
   ) {
     final activeIndex = ref.watch(
       playerPositionStreamProvider.select(
-        (asyncPosition) => _findActiveLineIndex(
-          lines,
-          asyncPosition.valueOrNull ?? Duration.zero,
-        ),
+        (asyncPosition) =>
+            _findActiveLineIndex(lines, asyncPosition.value ?? Duration.zero),
       ),
     );
 

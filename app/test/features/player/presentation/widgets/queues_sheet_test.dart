@@ -182,11 +182,11 @@ void main() {
             ApiClient(baseUrl: 'http://localhost:8080'),
           ),
           audioPlayerServiceProvider.overrideWithValue(service),
-          currentAlbumProvider.overrideWith(
-            (ref) => CurrentAlbumNotifier()..setAlbum(initialAlbum),
+          currentAlbumProvider.overrideWithBuild(
+            (ref, notifier) => initialAlbum,
           ),
-          playbackQueuesProvider.overrideWith(
-            (ref) => PlaybackQueuesNotifier()..setQueuesState(initialQueues),
+          playbackQueuesProvider.overrideWithBuild(
+            (ref, notifier) => initialQueues,
           ),
         ],
         child: MaterialApp(

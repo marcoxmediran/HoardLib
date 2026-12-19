@@ -55,25 +55,32 @@ final pendingListenedStoreProvider = Provider<PendingListenedStore>((ref) {
   return PendingListenedStore(storage);
 });
 
-/// Manages locally staged album listened-status changes waiting to sync to the server.
-class PendingListenedNotifier extends StateNotifier<Map<int, bool>> {
-  PendingListenedNotifier(
-    this._store,
-    this._ref, {
-    this.retryInterval = const Duration(seconds: 30),
-  }) : super(Map.unmodifiable(_store.load())) {
-    _updateRetryTimer();
-  }
+Duration? _noRetry(int retryCount, Object error) => null;
 
-  final PendingListenedStore _store;
-  final Ref _ref;
+/// Manages locally staged album listened-status changes waiting to sync to the server.
+class PendingListenedNotifier extends Notifier<Map<int, bool>> {
+  PendingListenedNotifier({this.retryInterval = const Duration(seconds: 30)});
+
   final Duration retryInterval;
   Timer? _retryTimer;
   bool _isSyncing = false;
   bool _isForeground = true;
 
-  void _updateRetryTimer() {
-    if (state.isNotEmpty && _isForeground) {
+  @override
+  Map<int, bool> build() {
+    ref.onDispose(() {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+    });
+    final initial = Map<int, bool>.unmodifiable(
+      ref.watch(pendingListenedStoreProvider).load(),
+    );
+    _updateRetryTimer(hasPending: initial.isNotEmpty);
+    return initial;
+  }
+
+  void _updateRetryTimer({bool? hasPending}) {
+    if ((hasPending ?? state.isNotEmpty) && _isForeground) {
       _retryTimer ??= Timer.periodic(
         retryInterval,
         (_) => syncPendingChanges(),
@@ -93,10 +100,12 @@ class PendingListenedNotifier extends StateNotifier<Map<int, bool>> {
   /// Stages [listened] for [albumId], persists it, and mirrors it into offline metadata.
   Future<void> stageChange(int albumId, bool listened) async {
     state = Map.unmodifiable({...state, albumId: listened});
-    await _store.save(state);
-    await _ref
+    await ref.read(pendingListenedStoreProvider).save(state);
+    if (!ref.mounted) return;
+    await ref
         .read(downloadedAlbumsProvider.notifier)
         .updateAlbumListened(albumId, listened);
+    if (!ref.mounted) return;
     _updateRetryTimer();
   }
 
@@ -107,7 +116,8 @@ class PendingListenedNotifier extends StateNotifier<Map<int, bool>> {
     if (state[albumId] != expectedListened) return false;
     final updated = Map<int, bool>.from(state)..remove(albumId);
     state = Map.unmodifiable(updated);
-    await _store.save(state);
+    await ref.read(pendingListenedStoreProvider).save(state);
+    if (!ref.mounted) return true;
     _updateRetryTimer();
     return true;
   }
@@ -123,7 +133,7 @@ class PendingListenedNotifier extends StateNotifier<Map<int, bool>> {
 
     try {
       final snapshot = Map<int, bool>.from(state);
-      final repository = _ref.read(libraryRepositoryProvider);
+      final repository = ref.read(libraryRepositoryProvider);
 
       for (final entry in snapshot.entries) {
         final albumId = entry.key;
@@ -133,70 +143,69 @@ class PendingListenedNotifier extends StateNotifier<Map<int, bool>> {
             albumId,
             listened: targetListened,
           );
+          if (!ref.mounted) return syncedCount;
           final cleared = await clearIfMatching(albumId, targetListened);
+          if (!ref.mounted) return syncedCount;
           if (cleared) {
-            await _ref
+            await ref
                 .read(downloadedAlbumsProvider.notifier)
                 .updateAlbumListened(albumId, updated.listened);
+            if (!ref.mounted) return syncedCount;
           }
           syncedCount++;
           syncedAlbumIds.add(albumId);
           syncedArtistIds.add(updated.artistId);
         } catch (e) {
+          if (!ref.mounted) return syncedCount;
           if (AppErrorFormatter.isNetworkError(e)) {
             break;
           }
           if (AppErrorFormatter.isNotFound(e)) {
             await clearIfMatching(albumId, targetListened);
+            if (!ref.mounted) return syncedCount;
           }
         }
       }
 
-      if (syncedAlbumIds.isNotEmpty) {
-        _ref.invalidate(allAlbumsProvider);
-        _ref.invalidate(artistsProvider);
-        _ref.invalidate(serverStatusProvider);
+      if (syncedAlbumIds.isNotEmpty && ref.mounted) {
+        ref.invalidate(allAlbumsProvider);
+        ref.invalidate(artistsProvider);
+        ref.invalidate(serverStatusProvider);
         for (final id in syncedAlbumIds) {
-          _ref.invalidate(albumDetailProvider(id));
+          ref.invalidate(albumDetailProvider(id));
         }
         for (final artistId in syncedArtistIds) {
-          _ref.invalidate(artistDetailProvider(artistId));
+          ref.invalidate(artistDetailProvider(artistId));
         }
       }
     } finally {
       _isSyncing = false;
-      _updateRetryTimer();
+      if (ref.mounted) {
+        _updateRetryTimer();
+      }
     }
 
     return syncedCount;
-  }
-
-  @override
-  void dispose() {
-    _retryTimer?.cancel();
-    _retryTimer = null;
-    super.dispose();
   }
 }
 
 /// Provider for locally staged album listened-status changes.
 final pendingListenedChangesProvider =
-    StateNotifierProvider<PendingListenedNotifier, Map<int, bool>>((ref) {
-      final store = ref.watch(pendingListenedStoreProvider);
-      return PendingListenedNotifier(store, ref);
-    });
+    NotifierProvider<PendingListenedNotifier, Map<int, bool>>(
+      PendingListenedNotifier.new,
+    );
 
 /// Fetches all albums from the server.
 final allAlbumsProvider = FutureProvider.autoDispose<List<Album>>((ref) async {
   final repository = ref.watch(libraryRepositoryProvider);
   return repository.getAlbums();
-});
+}, retry: _noRetry);
 
 /// Fetches all artists from the server.
 final artistsProvider = FutureProvider.autoDispose<List<Artist>>((ref) async {
   final repository = ref.watch(libraryRepositoryProvider);
   return repository.getArtists();
-});
+}, retry: _noRetry);
 
 /// Fetches a single album's details by [albumId].
 final albumDetailProvider = FutureProvider.autoDispose.family<Album, int>((
@@ -205,7 +214,7 @@ final albumDetailProvider = FutureProvider.autoDispose.family<Album, int>((
 ) async {
   final repository = ref.watch(libraryRepositoryProvider);
   return repository.getAlbum(albumId);
-});
+}, retry: _noRetry);
 
 /// Fetches a single artist's details by [artistId].
 final artistDetailProvider = FutureProvider.autoDispose.family<Artist, int>((
@@ -214,7 +223,7 @@ final artistDetailProvider = FutureProvider.autoDispose.family<Artist, int>((
 ) async {
   final repository = ref.watch(libraryRepositoryProvider);
   return repository.getArtist(artistId);
-});
+}, retry: _noRetry);
 
 /// Provides the [ArtistImageService] for resolving and caching artist profile photos.
 final artistImageServiceProvider = Provider<ArtistImageService>((ref) {
@@ -230,20 +239,21 @@ final artistImageUrlProvider = FutureProvider.autoDispose
     });
 
 /// Manages library-wide mutations such as triggering rescans and toggling listened state.
-class LibraryNotifier extends StateNotifier<AsyncValue<ScanSummary?>> {
-  LibraryNotifier(this._ref) : super(const AsyncValue.data(null));
-
-  final Ref _ref;
+class LibraryNotifier extends Notifier<AsyncValue<ScanSummary?>> {
+  @override
+  AsyncValue<ScanSummary?> build() => const AsyncValue.data(null);
 
   /// Triggers a full server-side library scan and refreshes cached library providers.
   Future<void> triggerRescan() async {
     state = const AsyncValue.loading();
     try {
-      final repository = _ref.read(libraryRepositoryProvider);
+      final repository = ref.read(libraryRepositoryProvider);
       final summary = await repository.triggerScan();
+      if (!ref.mounted) return;
       state = AsyncValue.data(summary);
       await refreshLibrary();
     } catch (e, stack) {
+      if (!ref.mounted) return;
       state = AsyncValue.error(e, stack);
     }
   }
@@ -258,37 +268,43 @@ class LibraryNotifier extends StateNotifier<AsyncValue<ScanSummary?>> {
     bool? explicitStatus,
   }) async {
     final targetListened = explicitStatus ?? !currentListened;
-    final pendingNotifier = _ref.read(pendingListenedChangesProvider.notifier);
+    final pendingNotifier = ref.read(pendingListenedChangesProvider.notifier);
     await pendingNotifier.stageChange(albumId, targetListened);
+    if (!ref.mounted) return null;
 
     try {
-      final repository = _ref.read(libraryRepositoryProvider);
+      final repository = ref.read(libraryRepositoryProvider);
       final updated = await repository.toggleAlbumListened(
         albumId,
         listened: targetListened,
       );
+      if (!ref.mounted) return updated;
       final cleared = await pendingNotifier.clearIfMatching(
         albumId,
         targetListened,
       );
+      if (!ref.mounted) return updated;
       if (cleared) {
-        await _ref
+        await ref
             .read(downloadedAlbumsProvider.notifier)
             .updateAlbumListened(albumId, updated.listened);
+        if (!ref.mounted) return updated;
       }
-      _ref.invalidate(allAlbumsProvider);
-      _ref.invalidate(artistsProvider);
-      _ref.invalidate(albumDetailProvider(albumId));
-      _ref.invalidate(artistDetailProvider(updated.artistId));
+      ref.invalidate(allAlbumsProvider);
+      ref.invalidate(artistsProvider);
+      ref.invalidate(albumDetailProvider(albumId));
+      ref.invalidate(artistDetailProvider(updated.artistId));
       return updated;
     } catch (e) {
+      if (!ref.mounted) return null;
       if (AppErrorFormatter.isNotFound(e)) {
         final cleared = await pendingNotifier.clearIfMatching(
           albumId,
           targetListened,
         );
+        if (!ref.mounted) return null;
         if (cleared) {
-          await _ref
+          await ref
               .read(downloadedAlbumsProvider.notifier)
               .updateAlbumListened(albumId, currentListened);
         }
@@ -299,17 +315,18 @@ class LibraryNotifier extends StateNotifier<AsyncValue<ScanSummary?>> {
 
   /// Syncs any pending listened changes and refreshes all library and server status providers.
   Future<void> refreshLibrary() async {
-    await _ref
+    await ref
         .read(pendingListenedChangesProvider.notifier)
         .syncPendingChanges();
-    _ref.invalidate(allAlbumsProvider);
-    _ref.invalidate(artistsProvider);
-    _ref.invalidate(serverStatusProvider);
+    if (!ref.mounted) return;
+    ref.invalidate(allAlbumsProvider);
+    ref.invalidate(artistsProvider);
+    ref.invalidate(serverStatusProvider);
   }
 }
 
 /// Provider for [LibraryNotifier].
 final libraryNotifierProvider =
-    StateNotifierProvider<LibraryNotifier, AsyncValue<ScanSummary?>>((ref) {
-      return LibraryNotifier(ref);
-    });
+    NotifierProvider<LibraryNotifier, AsyncValue<ScanSummary?>>(
+      LibraryNotifier.new,
+    );

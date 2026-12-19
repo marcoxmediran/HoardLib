@@ -14,9 +14,9 @@ class StatsTimeRangeBar extends ConsumerWidget {
     StatsTimeFilter currentFilter,
   ) async {
     if (preset != StatsTimeRangePreset.custom) {
-      ref.read(statsTimeFilterProvider.notifier).state = StatsTimeFilter(
-        preset: preset,
-      );
+      ref
+          .read(statsTimeFilterProvider.notifier)
+          .setFilter(StatsTimeFilter(preset: preset));
       return;
     }
 
@@ -36,11 +36,15 @@ class StatsTimeRangeBar extends ConsumerWidget {
     );
     if (picked == null) return;
 
-    ref.read(statsTimeFilterProvider.notifier).state = StatsTimeFilter(
-      preset: StatsTimeRangePreset.custom,
-      customStart: picked.start,
-      customEnd: picked.end,
-    );
+    ref
+        .read(statsTimeFilterProvider.notifier)
+        .setFilter(
+          StatsTimeFilter(
+            preset: StatsTimeRangePreset.custom,
+            customStart: picked.start,
+            customEnd: picked.end,
+          ),
+        );
   }
 
   @override

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 
 /// Represents a music album in the HoardLib collection.
@@ -96,8 +97,34 @@ class const Album({
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is Album && runtimeType == other.runtimeType && id == other.id;
+      other is Album &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          year == other.year &&
+          listened == other.listened &&
+          hasCover == other.hasCover &&
+          coverUrl == other.coverUrl &&
+          downloadUrl == other.downloadUrl &&
+          artistName == other.artistName &&
+          artistId == other.artistId &&
+          listEquals(tracks, other.tracks) &&
+          localCoverPath == other.localCoverPath &&
+          isDownloaded == other.isDownloaded;
 
   @override
-  int get hashCode => id.hashCode;
+  int get hashCode => Object.hash(
+    id,
+    title,
+    year,
+    listened,
+    hasCover,
+    coverUrl,
+    downloadUrl,
+    artistName,
+    artistId,
+    Object.hashAll(tracks),
+    localCoverPath,
+    isDownloaded,
+  );
 }

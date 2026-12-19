@@ -166,8 +166,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             allAlbumsProvider.overrideWith((ref) => Future.value([])),
             artistsProvider.overrideWith((ref) => Future.value([])),
@@ -281,8 +281,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
             albumDetailProvider(10)
@@ -373,8 +373,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
             albumDetailProvider(10)
@@ -476,8 +476,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
             artistsProvider.overrideWith((ref) => Future.value([])),
@@ -583,8 +583,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             allAlbumsProvider.overrideWith((ref) => Future.value([testAlbum])),
             albumDetailProvider(10)

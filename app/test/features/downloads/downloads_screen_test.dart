@@ -5,22 +5,8 @@ import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
 import 'package:hoardlib/features/downloads/presentation/screens/downloads_screen.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
-import 'package:hoardlib/features/downloads/services/download_service.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-class _FakeDownloadedAlbumsNotifier extends DownloadedAlbumsNotifier {
-  _FakeDownloadedAlbumsNotifier(
-    List<Album> albums,
-    DownloadService service,
-    Ref ref,
-  ) : super(service, ref) {
-    state = albums;
-  }
-
-  @override
-  void loadDownloadedAlbums() {}
-}
 
 void main() {
   testWidgets(
@@ -50,12 +36,8 @@ void main() {
         ProviderScope(
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
-            downloadedAlbumsProvider.overrideWith(
-              (ref) => _FakeDownloadedAlbumsNotifier(
-                albums,
-                ref.watch(downloadServiceProvider),
-                ref,
-              ),
+            downloadedAlbumsProvider.overrideWithBuild(
+              (ref, notifier) => albums,
             ),
           ],
           child: const MaterialApp(home: Scaffold(body: DownloadsScreen())),
@@ -147,12 +129,8 @@ void main() {
           key: const ValueKey('mixed_offline'),
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
-            downloadedAlbumsProvider.overrideWith(
-              (ref) => _FakeDownloadedAlbumsNotifier(
-                mixedOffline,
-                ref.watch(downloadServiceProvider),
-                ref,
-              ),
+            downloadedAlbumsProvider.overrideWithBuild(
+              (ref, notifier) => mixedOffline,
             ),
           ],
           child: const MaterialApp(home: Scaffold(body: DownloadsScreen())),
@@ -201,12 +179,8 @@ void main() {
           key: const ValueKey('all_listened_offline'),
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
-            downloadedAlbumsProvider.overrideWith(
-              (ref) => _FakeDownloadedAlbumsNotifier(
-                allListenedOffline,
-                ref.watch(downloadServiceProvider),
-                ref,
-              ),
+            downloadedAlbumsProvider.overrideWithBuild(
+              (ref, notifier) => allListenedOffline,
             ),
           ],
           child: const MaterialApp(home: Scaffold(body: DownloadsScreen())),

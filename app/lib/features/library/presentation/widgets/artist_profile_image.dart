@@ -61,7 +61,7 @@ class ArtistProfileImage extends ConsumerWidget {
         .watch(artistImageServiceProvider)
         .getCachedUrl(artistName);
     final imageUrlAsync = ref.watch(artistImageUrlProvider(artistName));
-    final effectiveUrl = imageUrlAsync.valueOrNull ?? cachedUrl;
+    final effectiveUrl = imageUrlAsync.value ?? cachedUrl;
 
     if (effectiveUrl != null && effectiveUrl.isNotEmpty) {
       return CachedNetworkImage(

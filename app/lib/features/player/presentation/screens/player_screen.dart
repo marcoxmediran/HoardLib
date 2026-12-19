@@ -266,26 +266,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final durationAsync = ref.watch(playerDurationStreamProvider);
     final currentIndexAsync = ref.watch(playerIndexStreamProvider);
     final outputStatus =
-        ref.watch(audioOutputStatusStreamProvider).valueOrNull ??
+        ref.watch(audioOutputStatusStreamProvider).value ??
         audioPlayerService.currentAudioOutputStatus;
-    final lyrics = ref.watch(currentTrackLyricsProvider).valueOrNull;
+    final lyrics = ref.watch(currentTrackLyricsProvider).value;
     final hasLyrics = lyrics != null;
     final effectiveTab = _activeSheetTab;
 
-    final currentIndex = currentIndexAsync.valueOrNull ?? 0;
+    final currentIndex = currentIndexAsync.value ?? 0;
     final playlist = audioPlayerService.currentPlaylist;
     final currentTrack = (currentIndex >= 0 && currentIndex < playlist.length)
         ? playlist[currentIndex]
         : null;
 
-    final isPlaying = playerStateAsync.valueOrNull?.playing ?? false;
-    final processingState = playerStateAsync.valueOrNull?.processingState;
+    final isPlaying = playerStateAsync.value?.playing ?? false;
+    final processingState = playerStateAsync.value?.processingState;
     final isBuffering =
         processingState == ProcessingState.buffering ||
         processingState == ProcessingState.loading;
 
-    final position = positionAsync.valueOrNull ?? Duration.zero;
-    final duration = durationAsync.valueOrNull ?? Duration.zero;
+    final position = positionAsync.value ?? Duration.zero;
+    final duration = durationAsync.value ?? Duration.zero;
     final effectivePosition = _dragPositionMs != null
         ? Duration(milliseconds: _dragPositionMs!.round())
         : position;
@@ -308,7 +308,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         currentAlbum != null && currentAlbum.coverUrl.isNotEmpty
         ? apiClient.resolveUrl(currentAlbum.coverUrl)
         : null;
-    final palette = ref.watch(currentAlbumPaletteProvider).valueOrNull;
+    final palette = ref.watch(currentAlbumPaletteProvider).value;
 
     final showQueuesButton =
         queueState.queues.isNotEmpty || currentAlbum != null;

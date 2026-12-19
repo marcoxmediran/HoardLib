@@ -30,10 +30,9 @@ class TrackListTile extends ConsumerWidget {
     final currentIndexAsync = ref.watch(playerIndexStreamProvider);
 
     final isThisAlbum = currentAlbum?.id == album.id;
-    final isCurrentTrack =
-        isThisAlbum && currentIndexAsync.valueOrNull == index;
+    final isCurrentTrack = isThisAlbum && currentIndexAsync.value == index;
     final isPlayingThisTrack =
-        isCurrentTrack && (playerStateAsync.valueOrNull?.playing ?? false);
+        isCurrentTrack && (playerStateAsync.value?.playing ?? false);
 
     final showDistinctArtist =
         track.artistName != null &&

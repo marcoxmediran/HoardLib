@@ -34,7 +34,7 @@ A self-hosted music streaming and backlog tracker for my local music library, bu
 | Layer | Stack |
 |---|---|
 | **Backend (`/server`)** | Java 21, Spring Boot 4, Spring Data JPA, Hibernate, SQLite |
-| **Mobile (`/app`)** | Flutter (Dart 3), Riverpod, Android Media3 (`ExoPlayer` / `MediaSession`), Dio, `archive` |
+| **Mobile (`/app`)** | Flutter (Dart 3), Riverpod 3, Android Media3 (`ExoPlayer` / `MediaSession`), Dio, `archive` |
 
 ## Expected Music Library Structure
 
@@ -75,7 +75,7 @@ Run the server (starts on `http://localhost:8080` and runs an initial library sc
 
 ### 2. Mobile App (`/app`)
 
-Requires **Flutter SDK** (`>= 3.12.2`).
+Requires **Flutter SDK** (`>= 3.44.0`, Dart `^3.13.0`).
 
 ```bash
 cd app

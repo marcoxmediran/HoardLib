@@ -5,7 +5,7 @@ HoardLib is a Flutter client for browsing a self-hosted music library, managing 
 
 ## Environment & Commands
 - **SDK**: Dart `^3.13.0` (Flutter `3.47.2+`)
-- **State Management**: `flutter_riverpod` (`^2.6.1`)
+- **State Management**: `flutter_riverpod` (`^3.5.0`)
 - **Key Dependencies**: `dio`, `archive`, `path_provider`, `shared_preferences`, `cached_network_image`, `intl`, `audio_metadata_reader`, AndroidX Media3 (`1.9.0`) + `media3-ffmpeg-decoder` (`1.9.0+1`)
 
 Common commands (run from `app/`):
@@ -38,7 +38,7 @@ The project follows a **feature-first** structure under `lib/`:
   - Use `class const` primary constructors for immutable models (e.g., `Album`, `Artist`, `Track`, `ScanSummary`, `DownloadItem`) and primary constructors for single-dependency repositories/services.
   - Prefer Dart 3 pattern matching, `switch` expressions, and null-aware collection elements (`'key': ?value`).
 - **State & UI**:
-  - Use Riverpod providers (`Provider`, `StateNotifierProvider`, `FutureProvider.autoDispose`, `StreamProvider.autoDispose`) and `ConsumerWidget` / `ConsumerStatefulWidget`.
+  - Use Riverpod providers (`Provider`, `NotifierProvider`, `AsyncNotifierProvider`, `FutureProvider.autoDispose`, `StreamProvider.autoDispose`) and `ConsumerWidget` / `ConsumerStatefulWidget`.
   - Reuse shared UI components such as `AlbumCoverImage` (`package:hoardlib/core/widgets/album_cover_image.dart`) instead of duplicating local-file/network cover-art logic.
 
 ## Testing Guidelines

@@ -34,7 +34,7 @@ class MiniPlayerDock extends ConsumerWidget {
     final durationAsync = ref.watch(playerDurationStreamProvider);
     final currentIndexAsync = ref.watch(playerIndexStreamProvider);
 
-    final currentIndex = currentIndexAsync.valueOrNull ?? 0;
+    final currentIndex = currentIndexAsync.value ?? 0;
     final playlist = audioPlayerService.currentPlaylist;
 
     if (currentAlbum == null || playlist.isEmpty) {
@@ -45,9 +45,9 @@ class MiniPlayerDock extends ConsumerWidget {
         ? playlist[currentIndex]
         : null;
 
-    final isPlaying = playerStateAsync.valueOrNull?.playing ?? false;
-    final position = positionAsync.valueOrNull ?? Duration.zero;
-    final duration = durationAsync.valueOrNull ?? Duration.zero;
+    final isPlaying = playerStateAsync.value?.playing ?? false;
+    final position = positionAsync.value ?? Duration.zero;
+    final duration = durationAsync.value ?? Duration.zero;
     final progress = (duration.inMilliseconds > 0)
         ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
         : 0.0;

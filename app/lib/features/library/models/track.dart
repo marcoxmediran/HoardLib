@@ -84,8 +84,28 @@ class const Track({
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is Track && runtimeType == other.runtimeType && id == other.id;
+      other is Track &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          trackNumber == other.trackNumber &&
+          fileSizeBytes == other.fileSizeBytes &&
+          extension == other.extension &&
+          streamUrl == other.streamUrl &&
+          localFilePath == other.localFilePath &&
+          artistName == other.artistName &&
+          artistId == other.artistId;
 
   @override
-  int get hashCode => id.hashCode;
+  int get hashCode => Object.hash(
+    id,
+    title,
+    trackNumber,
+    fileSizeBytes,
+    extension,
+    streamUrl,
+    localFilePath,
+    artistName,
+    artistId,
+  );
 }

@@ -22,32 +22,26 @@ final listeningHistoryStoreProvider = Provider<ListeningHistoryStore>(
 );
 
 /// Manages the in-memory listening history backed by [ListeningHistoryStore].
-class ListeningHistoryNotifier
-    extends StateNotifier<AsyncValue<List<PlayEvent>>> {
-  ListeningHistoryNotifier(this._store) : super(const AsyncValue.loading()) {
-    _initialLoad = _load();
-  }
+class ListeningHistoryNotifier extends AsyncNotifier<List<PlayEvent>> {
+  @override
+  Future<List<PlayEvent>> build() =>
+      ref.watch(listeningHistoryStoreProvider).loadAll();
 
-  final ListeningHistoryStore _store;
-  late final Future<void> _initialLoad;
-
-  Future<void> _load() async {
+  Future<void> _waitForInitialLoad() async {
     try {
-      final events = await _store.loadAll();
-      if (!mounted) return;
-      state = AsyncValue.data(events);
-    } catch (error, stackTrace) {
-      if (!mounted) return;
-      state = AsyncValue.error(error, stackTrace);
+      await future;
+    } catch (_) {
+      // Match prior behavior: allow mutations to proceed even if initial load failed.
     }
   }
 
   /// Appends [event] to local storage and updates the in-memory history list.
   Future<void> addEvent(PlayEvent event) async {
-    await _initialLoad;
-    await _store.append(event);
-    if (!mounted) return;
-    final current = state.valueOrNull ?? const <PlayEvent>[];
+    await _waitForInitialLoad();
+    if (!ref.mounted) return;
+    await ref.read(listeningHistoryStoreProvider).append(event);
+    if (!ref.mounted) return;
+    final current = state.value ?? const <PlayEvent>[];
     state = AsyncValue.data([...current, event]);
   }
 
@@ -55,11 +49,12 @@ class ListeningHistoryNotifier
   Future<HistoryMergeResult> mergeImportedEvents(
     List<PlayEvent> incoming,
   ) async {
-    await _initialLoad;
-    final current = state.valueOrNull ?? const <PlayEvent>[];
+    await _waitForInitialLoad();
+    final current = state.value ?? const <PlayEvent>[];
     final result = ListeningHistoryStore.mergeEvents(current, incoming);
-    await _store.replaceAll(result.merged);
-    if (mounted) {
+    if (!ref.mounted) return result;
+    await ref.read(listeningHistoryStoreProvider).replaceAll(result.merged);
+    if (ref.mounted) {
       state = AsyncValue.data(result.merged);
     }
     return result;
@@ -67,13 +62,14 @@ class ListeningHistoryNotifier
 
   /// Replaces persisted history with deduplicated [incoming] events.
   Future<int> replaceWithImportedEvents(List<PlayEvent> incoming) async {
-    await _initialLoad;
+    await _waitForInitialLoad();
     final deduped = ListeningHistoryStore.mergeEvents(
       const <PlayEvent>[],
       incoming,
     ).merged;
-    await _store.replaceAll(deduped);
-    if (mounted) {
+    if (!ref.mounted) return deduped.length;
+    await ref.read(listeningHistoryStoreProvider).replaceAll(deduped);
+    if (ref.mounted) {
       state = AsyncValue.data(deduped);
     }
     return deduped.length;
@@ -81,37 +77,63 @@ class ListeningHistoryNotifier
 
   /// Clears all locally persisted listening history.
   Future<void> clearHistory() async {
-    await _initialLoad;
-    await _store.clear();
-    if (!mounted) return;
+    await _waitForInitialLoad();
+    if (!ref.mounted) return;
+    await ref.read(listeningHistoryStoreProvider).clear();
+    if (!ref.mounted) return;
     state = const AsyncValue.data(<PlayEvent>[]);
   }
 
   /// Reloads listening history from local storage.
   Future<void> reload() async {
     state = const AsyncValue.loading();
-    await _load();
+    final next = await AsyncValue.guard(
+      () => ref.read(listeningHistoryStoreProvider).loadAll(),
+    );
+    if (!ref.mounted) return;
+    state = next;
   }
 }
 
 /// Provider for the persisted list of [PlayEvent] records.
 final listeningHistoryProvider =
-    StateNotifierProvider<
-      ListeningHistoryNotifier,
-      AsyncValue<List<PlayEvent>>
-    >(
-      (ref) =>
-          ListeningHistoryNotifier(ref.watch(listeningHistoryStoreProvider)),
+    AsyncNotifierProvider<ListeningHistoryNotifier, List<PlayEvent>>(
+      ListeningHistoryNotifier.new,
+      retry: (retryCount, error) => null,
     );
 
+/// Manages the selected time-window filter for the Stats screen.
+class StatsTimeFilterNotifier extends Notifier<StatsTimeFilter> {
+  @override
+  StatsTimeFilter build() =>
+      const StatsTimeFilter(preset: StatsTimeRangePreset.last30Days);
+
+  /// Updates the active time-window [filter].
+  void setFilter(StatsTimeFilter filter) {
+    state = filter;
+  }
+}
+
 /// Selected time-window filter for the Stats screen.
-final statsTimeFilterProvider = StateProvider<StatsTimeFilter>(
-  (ref) => const StatsTimeFilter(preset: StatsTimeRangePreset.last30Days),
-);
+final statsTimeFilterProvider =
+    NotifierProvider<StatsTimeFilterNotifier, StatsTimeFilter>(
+      StatsTimeFilterNotifier.new,
+    );
+
+/// Manages the selected ranking metric (`plays` or `duration`) for the Stats screen.
+class StatsSortByNotifier extends Notifier<StatsSortBy> {
+  @override
+  StatsSortBy build() => StatsSortBy.plays;
+
+  /// Updates the active ranking [sortBy] metric.
+  void setSortBy(StatsSortBy sortBy) {
+    state = sortBy;
+  }
+}
 
 /// Selected ranking metric (`plays` or `duration`) for the Stats screen.
-final statsSortByProvider = StateProvider<StatsSortBy>(
-  (ref) => StatsSortBy.plays,
+final statsSortByProvider = NotifierProvider<StatsSortByNotifier, StatsSortBy>(
+  StatsSortByNotifier.new,
 );
 
 /// Computes aggregated [ListeningStats] from the active history, filter, and sort order.
@@ -120,8 +142,8 @@ final listeningStatsProvider = Provider<AsyncValue<ListeningStats>>((ref) {
   final filter = ref.watch(statsTimeFilterProvider);
   final sortBy = ref.watch(statsSortByProvider);
   final downloadedAlbums = ref.watch(downloadedAlbumsProvider);
-  final libraryAlbums = ref.exists(allAlbumsProvider)
-      ? ref.watch(allAlbumsProvider).valueOrNull
+  final libraryAlbums = ref.read(allAlbumsProvider.exists)
+      ? ref.watch(allAlbumsProvider).value
       : null;
 
   final albumArtistsById = <int, ({int artistId, String artistName})>{};

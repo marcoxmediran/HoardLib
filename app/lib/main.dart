@@ -12,6 +12,7 @@ Future<void> main() async {
 
   runApp(
     ProviderScope(
+      retry: (retryCount, error) => null,
       overrides: [storageServiceProvider.overrideWithValue(storageService)],
       child: const HoardLibApp(),
     ),

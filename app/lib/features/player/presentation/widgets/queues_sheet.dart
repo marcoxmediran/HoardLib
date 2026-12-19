@@ -35,8 +35,8 @@ class QueuesSheet extends ConsumerWidget {
     final queueState = ref.watch(playbackQueuesProvider);
     final apiClient = ref.watch(apiClientProvider);
     final audioPlayerService = ref.watch(audioPlayerServiceProvider);
-    final livePosition = ref.watch(playerPositionStreamProvider).valueOrNull;
-    final liveIndex = ref.watch(playerIndexStreamProvider).valueOrNull;
+    final livePosition = ref.watch(playerPositionStreamProvider).value;
+    final liveIndex = ref.watch(playerIndexStreamProvider).value;
 
     final maxListHeight = MediaQuery.sizeOf(context).height * 0.6;
 

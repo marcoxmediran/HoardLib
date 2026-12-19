@@ -24,7 +24,7 @@ class StatsScreen extends ConsumerWidget {
     final historyAsync = ref.watch(listeningHistoryProvider);
     final filter = ref.watch(statsTimeFilterProvider);
     final sortBy = ref.watch(statsSortByProvider);
-    final totalHistoryCount = historyAsync.valueOrNull?.length ?? 0;
+    final totalHistoryCount = historyAsync.value?.length ?? 0;
 
     return Scaffold(
       body: Column(
@@ -65,8 +65,9 @@ class StatsScreen extends ConsumerWidget {
                   ],
                   selected: {sortBy},
                   onSelectionChanged: (selection) {
-                    ref.read(statsSortByProvider.notifier).state =
-                        selection.first;
+                    ref
+                        .read(statsSortByProvider.notifier)
+                        .setSortBy(selection.first);
                   },
                 ),
               ],
@@ -95,9 +96,11 @@ class StatsScreen extends ConsumerWidget {
                     onViewAllTime: () {
                       ref
                           .read(statsTimeFilterProvider.notifier)
-                          .state = const StatsTimeFilter(
-                        preset: StatsTimeRangePreset.allTime,
-                      );
+                          .setFilter(
+                            const StatsTimeFilter(
+                              preset: StatsTimeRangePreset.allTime,
+                            ),
+                          );
                     },
                   );
                 }

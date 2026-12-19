@@ -456,11 +456,10 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                     OutlinedButton.icon(
                       onPressed:
                           !_isTransferringHistory &&
-                              (listeningHistoryAsync.valueOrNull?.isNotEmpty ??
-                                  false)
+                              (listeningHistoryAsync.value?.isNotEmpty ?? false)
                           ? () => _exportHistory(
                               context,
-                              listeningHistoryAsync.valueOrNull ?? const [],
+                              listeningHistoryAsync.value ?? const [],
                             )
                           : null,
                       icon: const Icon(Icons.upload_file_rounded, size: 18),
@@ -470,7 +469,7 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                       onPressed: !_isTransferringHistory
                           ? () => _importHistory(
                               context,
-                              listeningHistoryAsync.valueOrNull ?? const [],
+                              listeningHistoryAsync.value ?? const [],
                             )
                           : null,
                       icon: const Icon(Icons.download_rounded, size: 18),
@@ -479,8 +478,7 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                     TextButton.icon(
                       onPressed:
                           !_isTransferringHistory &&
-                              (listeningHistoryAsync.valueOrNull?.isNotEmpty ??
-                                  false)
+                              (listeningHistoryAsync.value?.isNotEmpty ?? false)
                           ? () => _confirmClearHistory(context)
                           : null,
                       icon: const Icon(Icons.delete_outline_rounded, size: 18),

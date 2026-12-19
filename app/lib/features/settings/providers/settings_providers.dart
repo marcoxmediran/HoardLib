@@ -5,30 +5,27 @@ import 'package:hoardlib/core/network/api_client.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
 
 /// Manages the persisted HoardLib server base URL.
-class ServerUrlNotifier extends StateNotifier<String> {
-  ServerUrlNotifier(this._storageService)
-    : super(
-        _storageService.getString(AppConstants.keyServerUrl) ??
-            AppConstants.defaultServerUrl,
-      );
-
-  final StorageService _storageService;
+class ServerUrlNotifier extends Notifier<String> {
+  @override
+  String build() =>
+      ref.watch(storageServiceProvider).getString(AppConstants.keyServerUrl) ??
+      AppConstants.defaultServerUrl;
 
   /// Persists [newUrl] and updates state.
   Future<void> setUrl(String newUrl) async {
     final cleanUrl = newUrl.trim();
-    await _storageService.setString(AppConstants.keyServerUrl, cleanUrl);
+    await ref
+        .read(storageServiceProvider)
+        .setString(AppConstants.keyServerUrl, cleanUrl);
+    if (!ref.mounted) return;
     state = cleanUrl;
   }
 }
 
 /// Provider for the active server base URL.
-final serverUrlProvider = StateNotifierProvider<ServerUrlNotifier, String>((
-  ref,
-) {
-  final storage = ref.watch(storageServiceProvider);
-  return ServerUrlNotifier(storage);
-});
+final serverUrlProvider = NotifierProvider<ServerUrlNotifier, String>(
+  ServerUrlNotifier.new,
+);
 
 /// Provides [ApiClient], rebuilding automatically when [serverUrlProvider] changes.
 final apiClientProvider = Provider<ApiClient>((ref) {
@@ -43,13 +40,11 @@ final serverStatusProvider = FutureProvider.autoDispose<bool>((ref) async {
 });
 
 /// Manages the persisted application [ThemeMode].
-class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  ThemeModeNotifier(this._storageService)
-    : super(
-        _parseThemeMode(_storageService.getString(AppConstants.keyThemeMode)),
-      );
-
-  final StorageService _storageService;
+class ThemeModeNotifier extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() => _parseThemeMode(
+    ref.watch(storageServiceProvider).getString(AppConstants.keyThemeMode),
+  );
 
   static ThemeMode _parseThemeMode(String? raw) => switch (raw) {
     'light' => ThemeMode.light,
@@ -64,15 +59,15 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
       ThemeMode.dark => 'dark',
       ThemeMode.system => 'system',
     };
-    await _storageService.setString(AppConstants.keyThemeMode, serialized);
+    await ref
+        .read(storageServiceProvider)
+        .setString(AppConstants.keyThemeMode, serialized);
+    if (!ref.mounted) return;
     state = mode;
   }
 }
 
 /// Provider for the active [ThemeMode].
-final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((
-  ref,
-) {
-  final storage = ref.watch(storageServiceProvider);
-  return ThemeModeNotifier(storage);
-});
+final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
+  ThemeModeNotifier.new,
+);

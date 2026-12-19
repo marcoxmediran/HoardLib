@@ -44,7 +44,7 @@ class AlbumDetailScreen extends ConsumerWidget {
     final pendingListened = pendingChanges[albumId];
     final isPendingSync = pendingListened != null;
 
-    final rawAlbum = albumAsync.valueOrNull ?? downloadedAlbum ?? initialAlbum;
+    final rawAlbum = albumAsync.value ?? downloadedAlbum ?? initialAlbum;
     final mergedAlbum = rawAlbum != null
         ? _mergeOfflinePaths(rawAlbum, downloadedAlbum)
         : null;

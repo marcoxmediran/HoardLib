@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 
 /// Represents a music artist and their associated albums.
@@ -43,8 +44,12 @@ class const Artist({
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is Artist && runtimeType == other.runtimeType && id == other.id;
+      other is Artist &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          listEquals(albums, other.albums);
 
   @override
-  int get hashCode => id.hashCode;
+  int get hashCode => Object.hash(id, name, Object.hashAll(albums));
 }

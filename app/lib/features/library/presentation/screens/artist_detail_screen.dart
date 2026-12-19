@@ -54,7 +54,7 @@ class ArtistDetailScreen extends ConsumerWidget {
     final downloadedById = {for (final a in downloadedAlbums) a.id: a};
 
     final rawArtist =
-        artistAsync.valueOrNull ??
+        artistAsync.value ??
         initialArtist ??
         (offlineArtistAlbums.isNotEmpty
             ? Artist(

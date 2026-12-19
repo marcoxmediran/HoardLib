@@ -12,8 +12,9 @@ final downloadServiceProvider = Provider<DownloadService>((ref) {
 });
 
 /// Tracks active and failed downloads keyed by album ID.
-class ActiveDownloadsNotifier extends StateNotifier<Map<int, DownloadItem>> {
-  ActiveDownloadsNotifier() : super({});
+class ActiveDownloadsNotifier extends Notifier<Map<int, DownloadItem>> {
+  @override
+  Map<int, DownloadItem> build() => {};
 
   /// Updates or inserts the download state for [item].
   void updateProgress(DownloadItem item) {
@@ -29,39 +30,36 @@ class ActiveDownloadsNotifier extends StateNotifier<Map<int, DownloadItem>> {
 
 /// Provider for [ActiveDownloadsNotifier].
 final activeDownloadsProvider =
-    StateNotifierProvider<ActiveDownloadsNotifier, Map<int, DownloadItem>>((
-      ref,
-    ) {
-      return ActiveDownloadsNotifier();
-    });
+    NotifierProvider<ActiveDownloadsNotifier, Map<int, DownloadItem>>(
+      ActiveDownloadsNotifier.new,
+    );
 
 /// Manages the persisted list of offline-downloaded albums.
-class DownloadedAlbumsNotifier extends StateNotifier<List<Album>> {
-  DownloadedAlbumsNotifier(this._downloadService, this._ref) : super([]) {
-    loadDownloadedAlbums();
-  }
-
-  final DownloadService _downloadService;
-  final Ref _ref;
+class DownloadedAlbumsNotifier extends Notifier<List<Album>> {
+  @override
+  List<Album> build() =>
+      ref.watch(downloadServiceProvider).getDownloadedAlbums();
 
   /// Reloads the downloaded albums index from local storage.
   void loadDownloadedAlbums() {
-    state = _downloadService.getDownloadedAlbums();
+    state = ref.read(downloadServiceProvider).getDownloadedAlbums();
   }
 
   /// Starts downloading and extracting [album] for offline playback.
   Future<void> startDownload(Album album) async {
-    final apiClient = _ref.read(apiClientProvider);
-    final activeNotifier = _ref.read(activeDownloadsProvider.notifier);
+    final apiClient = ref.read(apiClientProvider);
+    final downloadService = ref.read(downloadServiceProvider);
+    final activeNotifier = ref.read(activeDownloadsProvider.notifier);
 
-    await _downloadService.downloadAndExtractAlbum(
+    await downloadService.downloadAndExtractAlbum(
       album: album,
       apiClient: apiClient,
       onProgress: (item) {
+        if (!ref.mounted) return;
         activeNotifier.updateProgress(item);
         if (item.status == DownloadStatus.completed) {
           loadDownloadedAlbums();
-          _ref.invalidate(storageUsageProvider);
+          ref.invalidate(storageUsageProvider);
         }
       },
     );
@@ -69,18 +67,19 @@ class DownloadedAlbumsNotifier extends StateNotifier<List<Album>> {
 
   /// Deletes the offline copy of [albumId] and updates storage metrics.
   Future<void> deleteDownload(int albumId) async {
-    await _downloadService.deleteDownloadedAlbum(albumId);
-    _ref.read(activeDownloadsProvider.notifier).removeDownload(albumId);
+    await ref.read(downloadServiceProvider).deleteDownloadedAlbum(albumId);
+    if (!ref.mounted) return;
+    ref.read(activeDownloadsProvider.notifier).removeDownload(albumId);
     loadDownloadedAlbums();
-    _ref.invalidate(storageUsageProvider);
+    ref.invalidate(storageUsageProvider);
   }
 
   /// Updates the local [listened] status for [albumId] if it is downloaded.
   Future<void> updateAlbumListened(int albumId, bool listened) async {
-    final updated = await _downloadService.updateDownloadedAlbumListened(
-      albumId,
-      listened,
-    );
+    final updated = await ref
+        .read(downloadServiceProvider)
+        .updateDownloadedAlbumListened(albumId, listened);
+    if (!ref.mounted) return;
     if (updated) {
       loadDownloadedAlbums();
     }
@@ -92,10 +91,9 @@ class DownloadedAlbumsNotifier extends StateNotifier<List<Album>> {
 
 /// Provider for [DownloadedAlbumsNotifier].
 final downloadedAlbumsProvider =
-    StateNotifierProvider<DownloadedAlbumsNotifier, List<Album>>((ref) {
-      final downloadService = ref.watch(downloadServiceProvider);
-      return DownloadedAlbumsNotifier(downloadService, ref);
-    });
+    NotifierProvider<DownloadedAlbumsNotifier, List<Album>>(
+      DownloadedAlbumsNotifier.new,
+    );
 
 /// Computes total local storage used by offline albums, in bytes.
 final storageUsageProvider = FutureProvider.autoDispose<int>((ref) async {

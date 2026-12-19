@@ -71,8 +71,9 @@ final audioOutputStatusStreamProvider =
     });
 
 /// Holds the currently loaded [Album].
-class CurrentAlbumNotifier extends StateNotifier<Album?> {
-  CurrentAlbumNotifier() : super(null);
+class CurrentAlbumNotifier extends Notifier<Album?> {
+  @override
+  Album? build() => null;
 
   /// Sets [album] as the currently playing album.
   void setAlbum(Album album) {
@@ -86,14 +87,14 @@ class CurrentAlbumNotifier extends StateNotifier<Album?> {
 }
 
 /// Provider for [CurrentAlbumNotifier].
-final currentAlbumProvider =
-    StateNotifierProvider<CurrentAlbumNotifier, Album?>((ref) {
-      return CurrentAlbumNotifier();
-    });
+final currentAlbumProvider = NotifierProvider<CurrentAlbumNotifier, Album?>(
+  CurrentAlbumNotifier.new,
+);
 
 /// Holds all open album playback queues and the currently active queue index.
-class PlaybackQueuesNotifier extends StateNotifier<PlaybackQueueState> {
-  PlaybackQueuesNotifier() : super(const PlaybackQueueState());
+class PlaybackQueuesNotifier extends Notifier<PlaybackQueueState> {
+  @override
+  PlaybackQueueState build() => const PlaybackQueueState();
 
   /// Replaces the full queue state.
   void setQueuesState(PlaybackQueueState next) {
@@ -201,9 +202,9 @@ class PlaybackQueuesNotifier extends StateNotifier<PlaybackQueueState> {
 
 /// Provider for [PlaybackQueuesNotifier].
 final playbackQueuesProvider =
-    StateNotifierProvider<PlaybackQueuesNotifier, PlaybackQueueState>((ref) {
-      return PlaybackQueuesNotifier();
-    });
+    NotifierProvider<PlaybackQueuesNotifier, PlaybackQueueState>(
+      PlaybackQueuesNotifier.new,
+    );
 
 /// Provides the [PlaybackStateStore] for persisting the last played queue and position.
 final playbackStateStoreProvider = Provider<PlaybackStateStore>((ref) {
@@ -531,7 +532,7 @@ final trackMetadataServiceProvider = Provider<TrackMetadataService>(
 final currentTrackProvider = Provider.autoDispose<Track?>((ref) {
   final album = ref.watch(currentAlbumProvider);
   final playerService = ref.watch(audioPlayerServiceProvider);
-  final index = ref.watch(playerIndexStreamProvider).valueOrNull ?? 0;
+  final index = ref.watch(playerIndexStreamProvider).value ?? 0;
   final playlist = playerService.currentPlaylist.isNotEmpty
       ? playerService.currentPlaylist
       : (album?.tracks ?? const <Track>[]);

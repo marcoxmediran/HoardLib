@@ -231,4 +231,101 @@ void main() {
       ]);
     });
   });
+
+  group('Value Equality Tests', () {
+    test('Track equality compares all fields', () {
+      const base = Track(
+        id: 1,
+        title: 'Song',
+        trackNumber: 1,
+        fileSizeBytes: 1000,
+        extension: 'flac',
+        streamUrl: '/api/tracks/1/stream',
+        localFilePath: '/tmp/song.flac',
+        artistName: 'Artist',
+        artistId: 7,
+      );
+      final same = base.copyWith();
+
+      expect(same, equals(base));
+      expect(same.hashCode, base.hashCode);
+      expect(base.copyWith(title: 'Other'), isNot(equals(base)));
+      expect(base.copyWith(trackNumber: 2), isNot(equals(base)));
+      expect(base.copyWith(fileSizeBytes: 2000), isNot(equals(base)));
+      expect(base.copyWith(extension: 'mp3'), isNot(equals(base)));
+      expect(base.copyWith(streamUrl: '/other'), isNot(equals(base)));
+      expect(base.copyWith(localFilePath: '/other.flac'), isNot(equals(base)));
+      expect(base.copyWith(artistName: 'Other Artist'), isNot(equals(base)));
+      expect(base.copyWith(artistId: 8), isNot(equals(base)));
+    });
+
+    test('Album equality compares all fields including tracks list', () {
+      const trackA = Track(
+        id: 1,
+        title: 'Track A',
+        trackNumber: 1,
+        fileSizeBytes: 1000,
+        extension: 'flac',
+        streamUrl: '/api/tracks/1/stream',
+      );
+      const base = Album(
+        id: 10,
+        title: 'Album',
+        year: 2024,
+        listened: false,
+        hasCover: true,
+        coverUrl: '/cover',
+        downloadUrl: '/download',
+        artistName: 'Artist',
+        artistId: 5,
+        tracks: [trackA],
+        localCoverPath: '/tmp/cover.jpg',
+        isDownloaded: false,
+      );
+      final same = base.copyWith(tracks: [trackA.copyWith()]);
+
+      expect(same, equals(base));
+      expect(same.hashCode, base.hashCode);
+      expect(base.copyWith(listened: true), isNot(equals(base)));
+      expect(base.copyWith(isDownloaded: true), isNot(equals(base)));
+      expect(
+        base.copyWith(localCoverPath: '/other/cover.jpg'),
+        isNot(equals(base)),
+      );
+      expect(
+        base.copyWith(tracks: [trackA.copyWith(localFilePath: '/tmp/1.flac')]),
+        isNot(equals(base)),
+      );
+      expect(base.copyWith(title: 'Renamed'), isNot(equals(base)));
+      expect(base.copyWith(year: 2025), isNot(equals(base)));
+      expect(base.copyWith(hasCover: false), isNot(equals(base)));
+      expect(base.copyWith(coverUrl: '/other'), isNot(equals(base)));
+      expect(base.copyWith(downloadUrl: '/other'), isNot(equals(base)));
+      expect(base.copyWith(artistName: 'Other'), isNot(equals(base)));
+      expect(base.copyWith(artistId: 6), isNot(equals(base)));
+    });
+
+    test('Artist equality compares id, name, and albums list', () {
+      const album = Album(
+        id: 1,
+        title: 'One',
+        listened: false,
+        hasCover: false,
+        coverUrl: '',
+        downloadUrl: '',
+        artistName: 'Artist',
+        artistId: 1,
+      );
+      const base = Artist(id: 1, name: 'Artist', albums: [album]);
+      final same = base.copyWith(albums: [album.copyWith()]);
+
+      expect(same, equals(base));
+      expect(same.hashCode, base.hashCode);
+      expect(base.copyWith(name: 'Renamed'), isNot(equals(base)));
+      expect(
+        base.copyWith(albums: [album.copyWith(listened: true)]),
+        isNot(equals(base)),
+      );
+    });
+  });
 }

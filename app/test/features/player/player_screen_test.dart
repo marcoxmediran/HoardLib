@@ -141,8 +141,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
@@ -243,8 +243,8 @@ void main() {
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
           audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-          currentAlbumProvider.overrideWith(
-            (ref) => CurrentAlbumNotifier()..setAlbum(longTitleAlbum),
+          currentAlbumProvider.overrideWithBuild(
+            (ref, notifier) => longTitleAlbum,
           ),
         ],
         child: const MaterialApp(home: PlayerScreen()),
@@ -285,8 +285,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentTrackLyricsProvider.overrideWith(
               (ref) async => syncedLyrics,
@@ -337,9 +337,7 @@ void main() {
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
           audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-          currentAlbumProvider.overrideWith(
-            (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
-          ),
+          currentAlbumProvider.overrideWithBuild((ref, notifier) => testAlbum),
           currentTrackLyricsProvider.overrideWith(
             (ref) async => const UnsyncedLyrics(
               text: 'Plain verse one\nPlain chorus line',
@@ -379,9 +377,7 @@ void main() {
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
           audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-          currentAlbumProvider.overrideWith(
-            (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
-          ),
+          currentAlbumProvider.overrideWithBuild((ref, notifier) => testAlbum),
         ],
         child: const MaterialApp(home: PlayerScreen()),
       ),
@@ -415,8 +411,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
           ],
           child: const MaterialApp(home: PlayerScreen()),
@@ -445,8 +441,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
@@ -489,8 +485,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
@@ -551,7 +547,7 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith((ref) => CurrentAlbumNotifier()),
+            currentAlbumProvider.overrideWithBuild((ref, notifier) => null),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
           child: MaterialApp(
@@ -587,23 +583,20 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
-            playbackQueuesProvider.overrideWith(
-              (ref) => PlaybackQueuesNotifier()
-                ..setQueuesState(
-                  const PlaybackQueueState(
-                    queues: [
-                      PlaybackSnapshot(
-                        album: testAlbum,
-                        trackIndex: 0,
-                        positionMs: 12000,
-                      ),
-                    ],
-                    activeIndex: 0,
+            playbackQueuesProvider.overrideWithBuild(
+              (ref, notifier) => const PlaybackQueueState(
+                queues: [
+                  PlaybackSnapshot(
+                    album: testAlbum,
+                    trackIndex: 0,
+                    positionMs: 12000,
                   ),
-                ),
+                ],
+                activeIndex: 0,
+              ),
             ),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
@@ -644,9 +637,7 @@ void main() {
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
           audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-          currentAlbumProvider.overrideWith(
-            (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
-          ),
+          currentAlbumProvider.overrideWithBuild((ref, notifier) => testAlbum),
           currentTrackLyricsProvider.overrideWith((ref) async => null),
         ],
         child: const MaterialApp(home: PlayerScreen()),
@@ -692,8 +683,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
@@ -745,8 +736,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(offlineAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => offlineAlbum,
             ),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
@@ -779,9 +770,7 @@ void main() {
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
           audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-          currentAlbumProvider.overrideWith(
-            (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
-          ),
+          currentAlbumProvider.overrideWithBuild((ref, notifier) => testAlbum),
           currentTrackLyricsProvider.overrideWith((ref) async => null),
         ],
         child: const MaterialApp(home: PlayerScreen()),
@@ -817,9 +806,7 @@ void main() {
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
           audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-          currentAlbumProvider.overrideWith(
-            (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
-          ),
+          currentAlbumProvider.overrideWithBuild((ref, notifier) => testAlbum),
           currentTrackLyricsProvider.overrideWith((ref) async => null),
         ],
         child: const MaterialApp(home: PlayerScreen()),
@@ -852,8 +839,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
@@ -888,8 +875,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(guestAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
@@ -930,23 +917,18 @@ void main() {
         overrides: [
           storageServiceProvider.overrideWithValue(storageService),
           audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-          currentAlbumProvider.overrideWith(
-            (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
-          ),
-          playbackQueuesProvider.overrideWith(
-            (ref) => PlaybackQueuesNotifier()
-              ..setQueuesState(
-                const PlaybackQueueState(
-                  queues: [
-                    PlaybackSnapshot(
-                      album: testAlbum,
-                      trackIndex: 0,
-                      positionMs: 12000,
-                    ),
-                  ],
-                  activeIndex: 0,
+          currentAlbumProvider.overrideWithBuild((ref, notifier) => testAlbum),
+          playbackQueuesProvider.overrideWithBuild(
+            (ref, notifier) => const PlaybackQueueState(
+              queues: [
+                PlaybackSnapshot(
+                  album: testAlbum,
+                  trackIndex: 0,
+                  positionMs: 12000,
                 ),
-              ),
+              ],
+              activeIndex: 0,
+            ),
           ),
           currentTrackLyricsProvider.overrideWith((ref) async => null),
         ],
@@ -1015,8 +997,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
           ],
@@ -1049,8 +1031,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentAlbumPaletteProvider.overrideWith((ref) async => null),
             currentTrackLyricsProvider.overrideWith((ref) async => null),
@@ -1098,8 +1080,8 @@ void main() {
           overrides: [
             storageServiceProvider.overrideWithValue(storageService),
             audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
-            currentAlbumProvider.overrideWith(
-              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
             ),
             currentAlbumPaletteProvider.overrideWith(
               (ref) async => tintedPalette,

@@ -366,11 +366,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final artistsAsync = ref.watch(artistsProvider);
     final pendingChanges = ref.watch(pendingListenedChangesProvider);
 
-    final effectiveAlbums = switch (allAlbumsAsync.valueOrNull) {
+    final effectiveAlbums = switch (allAlbumsAsync.value) {
       final albums? => applyPendingListenedToAlbums(albums, pendingChanges),
       null => null,
     };
-    final effectiveArtists = switch (artistsAsync.valueOrNull) {
+    final effectiveArtists = switch (artistsAsync.value) {
       final artists? => applyPendingListenedToArtists(artists, pendingChanges),
       null => null,
     };

@@ -260,7 +260,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     ref.listen<AsyncValue<dynamic>>(currentAlbumPaletteProvider, (_, _) {});
 
     ref.listen<AsyncValue<bool>>(serverStatusProvider, (prev, next) {
-      if (next.valueOrNull == true &&
+      if (next.value == true &&
           ref.read(pendingListenedChangesProvider).isNotEmpty) {
         ref.read(pendingListenedChangesProvider.notifier).syncPendingChanges();
       }
