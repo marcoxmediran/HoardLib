@@ -137,10 +137,15 @@ class AudioController {
     ]);
   }
 
-  /// Restores the last saved album, track index, and position without auto-playing.
-  Future<void> restoreLastPlayback() async {
+  /// Restores the last saved album, track index, and position, optionally auto-playing.
+  Future<void> restoreLastPlayback({bool autoPlay = false}) async {
     startPersistence();
-    if (_ref.read(currentAlbumProvider) != null) return;
+    if (_ref.read(currentAlbumProvider) != null) {
+      if (autoPlay) {
+        await _service.play();
+      }
+      return;
+    }
 
     final snapshot = _store.load();
     if (snapshot == null) return;
@@ -161,6 +166,9 @@ class AudioController {
           snapshot.album,
           index: nativeIndex ?? snapshot.trackIndex,
         );
+        if (autoPlay && nativeState['playing'] != true) {
+          await _service.play();
+        }
         return;
       }
 
@@ -169,7 +177,7 @@ class AudioController {
         album: snapshot.album,
         initialIndex: snapshot.trackIndex,
         initialPositionMs: snapshot.positionMs,
-        autoPlay: false,
+        autoPlay: autoPlay,
         apiClient: apiClient,
       );
       if (snapshot.loopMode != LoopMode.off) {

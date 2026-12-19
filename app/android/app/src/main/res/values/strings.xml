@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_4x1_label">HoardLib Player (4×1)</string>
+    <string name="widget_4x2_label">HoardLib Player (4×2)</string>
+    <string name="widget_2x2_label">HoardLib Player (2×2)</string>
+
+    <string name="widget_4x1_description">Compact music player bar with playback controls</string>
+    <string name="widget_4x2_description">Full music player card with artwork, shuffle, and repeat controls</string>
+    <string name="widget_2x2_description">Square album art music player widget</string>
+
+    <string name="widget_empty_title">Nothing playing</string>
+    <string name="widget_empty_subtitle">Tap to open HoardLib</string>
+
+    <string name="widget_cd_album_art">Album cover art</string>
+    <string name="widget_cd_play">Play</string>
+    <string name="widget_cd_pause">Pause</string>
+    <string name="widget_cd_previous">Previous track</string>
+    <string name="widget_cd_next">Next track</string>
+    <string name="widget_cd_shuffle">Toggle shuffle</string>
+    <string name="widget_cd_repeat">Cycle repeat mode</string>
+</resources>

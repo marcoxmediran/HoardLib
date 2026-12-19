@@ -72,6 +72,12 @@ class _FakeAudioPlayerService implements AudioPlayerService {
   Stream<LoopMode> get loopModeStream => Stream.value(LoopMode.off);
 
   @override
+  Stream<WidgetLaunchAction> get launchActionStream => const Stream.empty();
+
+  @override
+  Future<WidgetLaunchAction?> consumePendingLaunchAction() async => null;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

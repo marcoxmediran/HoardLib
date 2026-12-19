@@ -33,6 +33,7 @@ class _RecordingAudioPlayerService implements AudioPlayerService {
   bool? playedAutoPlay;
   LoopMode? setLoopModeValue;
   bool? setShuffleValue;
+  int playCallCount = 0;
 
   Duration _position = Duration.zero;
   int? _currentIndex;
@@ -108,6 +109,11 @@ class _RecordingAudioPlayerService implements AudioPlayerService {
   Future<void> setShuffleModeEnabled(bool enabled) async {
     setShuffleValue = enabled;
     _shuffleModeEnabled = enabled;
+  }
+
+  @override
+  Future<void> play() async {
+    playCallCount++;
   }
 
   @override
@@ -328,5 +334,101 @@ void main() {
       expect(saved.trackIndex, 1);
       expect(saved.positionMs, 32000);
     });
+
+    test(
+      'restores saved snapshot with autoPlay=true when native player is idle',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final storage = StorageService(prefs);
+        await PlaybackStateStore(storage).save(
+          const PlaybackSnapshot(
+            album: testAlbum,
+            trackIndex: 0,
+            positionMs: 12000,
+          ),
+        );
+
+        final fakeService = _RecordingAudioPlayerService(
+          nativeState: {'hasMediaItems': false, 'processingState': 'idle'},
+        );
+        final container = ProviderContainer(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storage),
+            apiClientProvider.overrideWithValue(
+              ApiClient(baseUrl: 'http://localhost:8080'),
+            ),
+            audioPlayerServiceProvider.overrideWithValue(fakeService),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(audioControllerProvider)
+            .restoreLastPlayback(autoPlay: true);
+
+        expect(container.read(currentAlbumProvider), testAlbum);
+        expect(fakeService.playedAlbum, testAlbum);
+        expect(fakeService.playedAutoPlay, true);
+        expect(fakeService.playCallCount, 0);
+      },
+    );
+
+    test(
+      'resumes playback when autoPlay=true and live native queue is paused',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final storage = StorageService(prefs);
+        await PlaybackStateStore(storage).save(
+          const PlaybackSnapshot(
+            album: testAlbum,
+            trackIndex: 0,
+            positionMs: 12000,
+          ),
+        );
+
+        final fakeService = _RecordingAudioPlayerService(
+          nativeState: {
+            'hasMediaItems': true,
+            'processingState': 'ready',
+            'playing': false,
+            'currentIndex': 1,
+          },
+        );
+        final container = ProviderContainer(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storage),
+            apiClientProvider.overrideWithValue(
+              ApiClient(baseUrl: 'http://localhost:8080'),
+            ),
+            audioPlayerServiceProvider.overrideWithValue(fakeService),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(audioControllerProvider)
+            .restoreLastPlayback(autoPlay: true);
+
+        expect(fakeService.restoredAlbum, testAlbum);
+        expect(fakeService.restoredIndex, 1);
+        expect(fakeService.playedAlbum, isNull);
+        expect(fakeService.playCallCount, 1);
+      },
+    );
+  });
+
+  group('AudioPlayerService.consumePendingLaunchAction', () {
+    test(
+      'returns null gracefully when plugin channel is unavailable',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final service = AudioPlayerService();
+        addTearDown(service.dispose);
+
+        expect(await service.consumePendingLaunchAction(), isNull);
+      },
+    );
   });
 }

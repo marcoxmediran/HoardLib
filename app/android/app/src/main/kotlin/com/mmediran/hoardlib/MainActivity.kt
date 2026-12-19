@@ -1,6 +1,7 @@
 package com.mmediran.hoardlib
 
 import android.content.ComponentName
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -26,6 +27,43 @@ class MainActivity : FlutterActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var eventSink: EventChannel.EventSink? = null
+    private var pendingOpenPlayer = false
+    private var pendingAutoPlay = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        extractLaunchAction(intent, emitImmediately = false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractLaunchAction(intent, emitImmediately = true)
+    }
+
+    private fun extractLaunchAction(intent: Intent?, emitImmediately: Boolean) {
+        if (intent == null) return
+        val openPlayer = intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)
+        val autoPlay = intent.getBooleanExtra(EXTRA_AUTO_PLAY, false)
+        if (!openPlayer && !autoPlay) return
+
+        intent.removeExtra(EXTRA_OPEN_PLAYER)
+        intent.removeExtra(EXTRA_AUTO_PLAY)
+
+        val sink = eventSink
+        if (emitImmediately && sink != null) {
+            sink.success(
+                mapOf(
+                    "type" to "launchAction",
+                    "openPlayer" to openPlayer,
+                    "autoPlay" to autoPlay,
+                ),
+            )
+        } else {
+            pendingOpenPlayer = pendingOpenPlayer || openPlayer
+            pendingAutoPlay = pendingAutoPlay || autoPlay
+        }
+    }
 
     private val positionHandler = Handler(Looper.getMainLooper())
     private val positionRunnable = object : Runnable {
@@ -133,6 +171,17 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun handleMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "consumePendingLaunchAction") {
+            val payload = mapOf(
+                "openPlayer" to pendingOpenPlayer,
+                "autoPlay" to pendingAutoPlay,
+            )
+            pendingOpenPlayer = false
+            pendingAutoPlay = false
+            result.success(payload)
+            return
+        }
+
         val controller = mediaController
         if (controller != null) {
             dispatchMethodCall(controller, call, result)
@@ -324,5 +373,7 @@ class MainActivity : FlutterActivity() {
         private const val METHOD_CHANNEL = "com.mmediran.hoardlib/audio"
         private const val EVENT_CHANNEL = "com.mmediran.hoardlib/audio_events"
         private const val POSITION_UPDATE_MS = 250L
+        const val EXTRA_OPEN_PLAYER = "com.mmediran.hoardlib.EXTRA_OPEN_PLAYER"
+        const val EXTRA_AUTO_PLAY = "com.mmediran.hoardlib.EXTRA_AUTO_PLAY"
     }
 }

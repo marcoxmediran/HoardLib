@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +12,7 @@ import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
 import 'package:hoardlib/features/player/presentation/widgets/mini_player_dock.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
+import 'package:hoardlib/features/player/services/audio_player_service.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/server_status_badge.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/settings_dialog.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
@@ -31,6 +34,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   bool _isPlayerOpen = false;
   bool _isQueueOpen = false;
   bool _isHandlingPlayerBackGesture = false;
+  StreamSubscription<WidgetLaunchAction>? _launchActionSubscription;
 
   bool get _hasModalRouteAbove =>
       mounted && Navigator.of(context, rootNavigator: true).canPop();
@@ -73,13 +77,43 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
       duration: const Duration(milliseconds: 220),
       reverseDuration: const Duration(milliseconds: 180),
     )..addListener(_onPlayerSheetChanged);
-    Future.microtask(() {
+    _launchActionSubscription = ref
+        .read(audioPlayerServiceProvider)
+        .launchActionStream
+        .listen(_handleLaunchAction);
+    Future.microtask(() async {
+      if (!mounted) return;
+      ref.read(playbackTrackerProvider).start();
+      final launchAction = await ref
+          .read(audioPlayerServiceProvider)
+          .consumePendingLaunchAction();
+      if (!mounted) return;
+      await ref
+          .read(audioControllerProvider)
+          .restoreLastPlayback(autoPlay: launchAction?.autoPlay ?? false);
+      if (launchAction?.openPlayer == true &&
+          mounted &&
+          ref.read(currentAlbumProvider) != null) {
+        _expandPlayer();
+      }
       if (mounted) {
-        ref.read(playbackTrackerProvider).start();
-        ref.read(audioControllerProvider).restoreLastPlayback();
         ref.read(pendingListenedChangesProvider.notifier).syncPendingChanges();
       }
     });
+  }
+
+  Future<void> _handleLaunchAction(WidgetLaunchAction action) async {
+    if (!mounted) return;
+    if (action.autoPlay) {
+      await ref
+          .read(audioControllerProvider)
+          .restoreLastPlayback(autoPlay: true);
+    }
+    if (action.openPlayer &&
+        mounted &&
+        ref.read(currentAlbumProvider) != null) {
+      _expandPlayer();
+    }
   }
 
   @override
@@ -106,6 +140,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
 
   @override
   void dispose() {
+    _launchActionSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _playerSheetController
       ..removeListener(_onPlayerSheetChanged)

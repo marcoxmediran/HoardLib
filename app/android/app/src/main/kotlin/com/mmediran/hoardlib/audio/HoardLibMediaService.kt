@@ -12,6 +12,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -25,6 +26,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.mmediran.hoardlib.MainActivity
+import com.mmediran.hoardlib.widget.PlayerWidgetUpdater
 
 /**
  * Background Media3 service hosting [ExoPlayer], [MediaSession], and
@@ -67,6 +69,32 @@ class HoardLibMediaService : MediaSessionService() {
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                PlayerWidgetUpdater.updateFromPlayer(this@HoardLibMediaService, exoPlayer)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                PlayerWidgetUpdater.updateFromPlayer(this@HoardLibMediaService, exoPlayer)
+            }
+
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                PlayerWidgetUpdater.updateFromPlayer(this@HoardLibMediaService, exoPlayer)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                PlayerWidgetUpdater.updateFromPlayer(this@HoardLibMediaService, exoPlayer)
+            }
+
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                PlayerWidgetUpdater.updateFromPlayer(this@HoardLibMediaService, exoPlayer)
+            }
+
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                PlayerWidgetUpdater.updateFromPlayer(this@HoardLibMediaService, exoPlayer)
+            }
+        })
 
         exoPlayer.addAnalyticsListener(object : AnalyticsListener {
             override fun onMediaItemTransition(
@@ -148,6 +176,7 @@ class HoardLibMediaService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        PlayerWidgetUpdater.markPaused(this)
         outputMonitor.stop()
         mediaSession?.run {
             player.release()

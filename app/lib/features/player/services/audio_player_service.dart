@@ -8,6 +8,9 @@ import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/models/player_models.dart';
 
+/// Launch action sent from a home screen widget tap or cold-start play action.
+typedef WidgetLaunchAction = ({bool openPlayer, bool autoPlay});
+
 /// Bridges Flutter playback controls to the native Android Media3 audio service.
 class AudioPlayerService {
   AudioPlayerService() {
@@ -37,6 +40,8 @@ class AudioPlayerService {
   final _loopModeController = StreamController<LoopMode>.broadcast();
   final _audioOutputStatusController =
       StreamController<AudioOutputStatus>.broadcast();
+  final _launchActionController =
+      StreamController<WidgetLaunchAction>.broadcast();
 
   Album? _currentAlbum;
   List<Track> _currentPlaylist = [];
@@ -68,6 +73,8 @@ class AudioPlayerService {
   Stream<LoopMode> get loopModeStream => _loopModeController.stream;
   Stream<AudioOutputStatus> get audioOutputStatusStream =>
       _audioOutputStatusController.stream;
+  Stream<WidgetLaunchAction> get launchActionStream =>
+      _launchActionController.stream;
 
   Track? get currentTrack {
     final index = _currentIndex;
@@ -75,6 +82,25 @@ class AudioPlayerService {
       return _currentPlaylist[index];
     }
     return null;
+  }
+
+  /// Queries and clears any pending launch action triggered by a home screen widget.
+  Future<WidgetLaunchAction?> consumePendingLaunchAction() async {
+    try {
+      final raw = await _methodChannel.invokeMapMethod<String, dynamic>(
+        'consumePendingLaunchAction',
+      );
+      if (raw == null) return null;
+      final openPlayer = raw['openPlayer'] as bool? ?? false;
+      final autoPlay = raw['autoPlay'] as bool? ?? false;
+      if (!openPlayer && !autoPlay) return null;
+      return (openPlayer: openPlayer, autoPlay: autoPlay);
+    } on MissingPluginException {
+      return null;
+    } catch (e) {
+      debugPrint('AudioPlayerService.consumePendingLaunchAction failed: $e');
+      return null;
+    }
   }
 
   /// Queries the native Media3 controller for its current playback state.
@@ -205,6 +231,17 @@ class AudioPlayerService {
       }
       return;
     }
+    if (type == 'launchAction') {
+      final openPlayer = rawEvent['openPlayer'] as bool? ?? false;
+      final autoPlay = rawEvent['autoPlay'] as bool? ?? false;
+      if (openPlayer || autoPlay) {
+        _launchActionController.add((
+          openPlayer: openPlayer,
+          autoPlay: autoPlay,
+        ));
+      }
+      return;
+    }
     if (type != 'state') return;
 
     final playing = rawEvent['playing'] as bool? ?? false;
@@ -265,5 +302,6 @@ class AudioPlayerService {
     _shuffleModeController.close();
     _loopModeController.close();
     _audioOutputStatusController.close();
+    _launchActionController.close();
   }
 }
