@@ -29,6 +29,8 @@ class LyricsView extends ConsumerStatefulWidget {
 }
 
 class _LyricsViewState extends ConsumerState<LyricsView> {
+  static const double _lyricsFontSize = 22;
+
   List<GlobalKey> _lineKeys = [];
   int _lastActiveIndex = -1;
   bool _isUserScrolling = false;
@@ -153,13 +155,13 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
               child: AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 180),
                 style: theme.textTheme.titleMedium!.copyWith(
-                  fontSize: isActive ? 19 : 16,
-                  fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-                  height: 1.4,
+                  fontSize: _lyricsFontSize,
+                  fontWeight: FontWeight.w600,
+                  height: 1.35,
                   color: isActive
                       ? theme.colorScheme.primary
                       : theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.72,
+                          alpha: 0.55,
                         ),
                 ),
                 child: Text(displayText),
@@ -181,7 +183,9 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
         child: Text(
           text,
           style: theme.textTheme.bodyLarge?.copyWith(
-            height: 1.65,
+            fontSize: _lyricsFontSize,
+            fontWeight: FontWeight.w500,
+            height: 1.5,
             color: theme.colorScheme.onSurface,
           ),
         ),
