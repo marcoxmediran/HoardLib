@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardlib/core/constants/app_constants.dart';
 import 'package:hoardlib/core/network/api_client.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
+import 'package:hoardlib/features/downloads/models/download_item.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/downloads/services/download_service.dart';
 import 'package:hoardlib/features/library/models/album.dart';
@@ -17,8 +19,6 @@ import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/library/services/pending_listened_store.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import 'dart:typed_data';
 
 class _OfflineHttpAdapter implements HttpClientAdapter {
   @override
@@ -318,18 +318,253 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Mark as Listened'), findsOneWidget);
+      expect(find.byTooltip('Mark as Listened'), findsOneWidget);
       expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
 
-      await tester.tap(find.text('Mark as Listened'));
+      await tester.tap(find.byTooltip('Mark as Listened'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Listened'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(find.byTooltip('Pending sync to server'), findsOneWidget);
       expect(find.byIcon(Icons.cloud_upload_outlined), findsOneWidget);
       expect(PendingListenedStore(storageService).load(), {testAlbum.id: true});
 
       // Unmount ProviderScope so any periodic retry timer is disposed cleanly.
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'uses default light and dark theme background with floating hero controls',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      const track = Track(
+        id: 1,
+        title: 'Track One',
+        trackNumber: 1,
+        fileSizeBytes: 4096000,
+        extension: 'flac',
+        streamUrl: '/tracks/1/stream',
+      );
+      final albumWithTrack = testAlbum.copyWith(tracks: [track]);
+      final lightTheme = ThemeData.light();
+      final darkTheme = ThemeData.dark();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('light'),
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            albumDetailProvider(albumWithTrack.id)
+                .overrideWith((ref) => Future.value(albumWithTrack)),
+          ],
+          child: MaterialApp(
+            theme: lightTheme,
+            home: AlbumDetailScreen(
+              albumId: albumWithTrack.id,
+              initialAlbum: albumWithTrack,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final lightScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      expect(lightScaffold.backgroundColor, lightTheme.scaffoldBackgroundColor);
+      final playButton = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text('Play'),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      expect(playButton.style?.backgroundColor?.resolve({}), Colors.white);
+      expect(
+        playButton.style?.foregroundColor?.resolve({}),
+        const Color(0xFF121214),
+      );
+      expect(find.text(albumWithTrack.title), findsOneWidget);
+      expect(find.text(albumWithTrack.artistName), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('album_detail_hero'))).height,
+        greaterThanOrEqualTo(390),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('dark'),
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            albumDetailProvider(albumWithTrack.id)
+                .overrideWith((ref) => Future.value(albumWithTrack)),
+          ],
+          child: MaterialApp(
+            theme: darkTheme,
+            home: AlbumDetailScreen(
+              albumId: albumWithTrack.id,
+              initialAlbum: albumWithTrack,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final darkScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      expect(darkScaffold.backgroundColor, darkTheme.scaffoldBackgroundColor);
+    },
+  );
+
+  testWidgets(
+    'shows circular progress ring and status label while album is downloading',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+      final serverAlbum = testAlbum.copyWith(isDownloaded: false);
+
+      final container = ProviderContainer(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          albumDetailProvider(serverAlbum.id)
+              .overrideWith((ref) => Future.value(serverAlbum)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container
+          .read(activeDownloadsProvider.notifier)
+          .updateProgress(
+            DownloadItem(
+              album: serverAlbum,
+              status: DownloadStatus.downloading,
+              progress: 0.42,
+            ),
+          );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: AlbumDetailScreen(
+              albumId: serverAlbum.id,
+              initialAlbum: serverAlbum,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('42%'), findsOneWidget);
+      expect(find.text('Downloading · 42%'), findsOneWidget);
+    },
+  );
+
+  testWidgets('streamlined TrackListTile omits trailing play circle buttons', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storageService = StorageService(prefs);
+
+    const track = Track(
+      id: 201,
+      title: 'Clean Row Track',
+      trackNumber: 1,
+      fileSizeBytes: 3500000,
+      extension: 'mp3',
+      streamUrl: '/tracks/201/stream',
+      artistName: 'Offline Artist',
+    );
+    final albumWithTrack = testAlbum.copyWith(tracks: [track]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+          albumDetailProvider(albumWithTrack.id)
+              .overrideWith((ref) => Future.value(albumWithTrack)),
+        ],
+        child: MaterialApp(
+          home: AlbumDetailScreen(
+            albumId: albumWithTrack.id,
+            initialAlbum: albumWithTrack,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TrackListTile), findsOneWidget);
+    expect(find.text('Clean Row Track'), findsOneWidget);
+    expect(find.byIcon(Icons.play_circle_fill_rounded), findsNothing);
+    expect(find.byIcon(Icons.pause_circle_filled_rounded), findsNothing);
+  });
+
+  testWidgets(
+    'unified hero scrolls smoothly without SliverAppBar and reveals pinned title',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      final tracks = List.generate(
+        16,
+        (i) => Track(
+          id: 300 + i,
+          title: 'Track ${i + 1}',
+          trackNumber: i + 1,
+          fileSizeBytes: 4000000,
+          extension: 'flac',
+          streamUrl: '/tracks/${300 + i}/stream',
+          artistName: 'Offline Artist',
+        ),
+      );
+      final longAlbum = testAlbum.copyWith(tracks: tracks);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            albumDetailProvider(longAlbum.id)
+                .overrideWith((ref) => Future.value(longAlbum)),
+          ],
+          child: MaterialApp(
+            home: AlbumDetailScreen(
+              albumId: longAlbum.id,
+              initialAlbum: longAlbum,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Unified hero avoids SliverAppBar parallax clipping.
+      expect(find.byType(SliverAppBar), findsNothing);
+      expect(find.text(longAlbum.title), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+
+      // Scroll slightly: hero artwork and title scroll together without error.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -100));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+
+      // Scroll past the hero artwork: pinned header reveals the album title.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -450));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(Opacity),
+          matching: find.text(longAlbum.title),
+        ),
+        findsOneWidget,
+      );
+      final pinnedOpacity = tester.widget<Opacity>(find.byType(Opacity));
+      expect(pinnedOpacity.opacity, 1.0);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
     },
   );
 }

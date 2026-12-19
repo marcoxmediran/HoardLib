@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/utils/error_formatter.dart';
 import 'package:hoardlib/core/utils/formatters.dart';
@@ -106,211 +107,527 @@ class AlbumDetailScreen extends ConsumerWidget {
       }
     });
 
+    final downloadStatusText = _formatActiveDownloadStatus(downloadItem);
+
+    return _LoadedAlbumView(
+      album: album,
+      resolvedCoverUrl: resolvedCoverUrl,
+      isPendingSync: isPendingSync,
+      downloadItem: downloadItem,
+      isDownloaded: isDownloaded,
+      downloadStatusText: downloadStatusText,
+    );
+  }
+}
+
+class _LoadedAlbumView extends StatefulWidget {
+  const _LoadedAlbumView({
+    required this.album,
+    required this.resolvedCoverUrl,
+    required this.isPendingSync,
+    required this.downloadItem,
+    required this.isDownloaded,
+    required this.downloadStatusText,
+  });
+
+  final Album album;
+  final String? resolvedCoverUrl;
+  final bool isPendingSync;
+  final DownloadItem? downloadItem;
+  final bool isDownloaded;
+  final String? downloadStatusText;
+
+  @override
+  State<_LoadedAlbumView> createState() => _LoadedAlbumViewState();
+}
+
+class _LoadedAlbumViewState extends State<_LoadedAlbumView> {
+  static const List<Shadow> _heroTextShadows = [
+    Shadow(color: Color(0x61000000), blurRadius: 12, offset: Offset(0, 2)),
+  ];
+
+  final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _collapseOpacity = ValueNotifier<double>(0.0);
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _collapseOpacity.dispose();
+    super.dispose();
+  }
+
+  void _updateCollapseOpacity(double offset, double collapseStart) {
+    final nextOpacity = ((offset - collapseStart) / 56.0).clamp(0.0, 1.0);
+    if ((nextOpacity - _collapseOpacity.value).abs() > 0.005 ||
+        (nextOpacity == 0.0 && _collapseOpacity.value != 0.0) ||
+        (nextOpacity == 1.0 && _collapseOpacity.value != 1.0)) {
+      _collapseOpacity.value = nextOpacity;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final album = widget.album;
+    final topPadding = MediaQuery.paddingOf(context).top;
+
+    final metadataParts = <String>[
+      if (album.year != null) '${album.year}',
+      '${album.tracks.length} ${album.tracks.length == 1 ? 'track' : 'tracks'}',
+      Formatters.formatBytes(album.totalSizeBytes),
+    ];
+
+    final appBarColor =
+        theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor;
+
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 280,
-            pinned: true,
-            flexibleSpace: FlexibleSpaceBar(
-              background: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AlbumCoverImage(
-                    localCoverPath: album.localCoverPath,
-                    hasCover: album.hasCover,
-                    resolvedCoverUrl: resolvedCoverUrl,
-                    fallbackIconSize: 80,
-                    showLoadingSpinner: false,
-                  ),
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.black.withValues(alpha: 0.2),
-                          Colors.black.withValues(alpha: 0.8),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 16,
-                    left: 20,
-                    right: 20,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final viewportHeight = constraints.maxHeight;
+          final heroArtHeight = (viewportHeight * 0.74).clamp(340.0, 660.0);
+          final collapseStart =
+              (heroArtHeight - topPadding - kToolbarHeight - 64).clamp(
+                80.0,
+                double.infinity,
+              );
+
+          final scrollBody = NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification.depth == 0) {
+                _updateCollapseOpacity(
+                  notification.metrics.pixels,
+                  collapseStart,
+                );
+              }
+              return false;
+            },
+            child: CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    key: const ValueKey('album_detail_hero'),
+                    width: double.infinity,
+                    height: heroArtHeight,
+                    child: Stack(
+                      fit: StackFit.expand,
                       children: [
-                        Text(
-                          album.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                        AlbumCoverImage(
+                          localCoverPath: album.localCoverPath,
+                          hasCover: album.hasCover,
+                          resolvedCoverUrl: widget.resolvedCoverUrl,
+                          fallbackIconSize: 80,
+                          showLoadingSpinner: false,
+                        ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.32),
+                                Colors.transparent,
+                              ],
+                              stops: const [0.0, 0.22],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        InkWell(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => ArtistDetailScreen(
-                                  artistId: album.artistId,
-                                  artistName: album.artistName,
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.16),
+                                Colors.black.withValues(alpha: 0.48),
+                                Colors.black.withValues(alpha: 0.78),
+                                Colors.black.withValues(alpha: 0.90),
+                              ],
+                              stops: const [0.48, 0.62, 0.76, 0.90, 1.0],
+                            ),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 22),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  album.title,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 25,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.35,
+                                    height: 1.12,
+                                    color: Colors.white,
+                                    shadows: _heroTextShadows,
+                                  ),
                                 ),
+                                const SizedBox(height: 5),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => ArtistDetailScreen(
+                                          artistId: album.artistId,
+                                          artistName: album.artistName,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            album.artistName,
+                                            textAlign: TextAlign.center,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.white.withValues(
+                                                alpha: 0.90,
+                                              ),
+                                              shadows: _heroTextShadows,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 18,
+                                          color: Colors.white.withValues(
+                                            alpha: 0.68,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  metadataParts.join(' · '),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white.withValues(alpha: 0.72),
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    _ListenedActionButton(
+                                      album: album,
+                                      isPendingSync: widget.isPendingSync,
+                                    ),
+                                    const SizedBox(width: 14),
+                                    _PlayPillButton(album: album),
+                                    const SizedBox(width: 14),
+                                    _DownloadActionButton(
+                                      album: album,
+                                      downloadItem: widget.downloadItem,
+                                      isDownloaded: widget.isDownloaded,
+                                    ),
+                                  ],
+                                ),
+                                if (widget.downloadStatusText != null) ...[
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    widget.downloadStatusText!,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.85,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final track = album.tracks[index];
+                    return TrackListTile(
+                      track: track,
+                      album: album,
+                      index: index,
+                      showDivider: index < album.tracks.length - 1,
+                    );
+                  }, childCount: album.tracks.length),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 80)),
+              ],
+            ),
+          );
+
+          return ValueListenableBuilder<double>(
+            valueListenable: _collapseOpacity,
+            builder: (context, opacity, child) {
+              final effectiveStatusBrightness = opacity > 0.5
+                  ? theme.brightness
+                  : Brightness.dark;
+              final overlayStyle = SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness:
+                    effectiveStatusBrightness == Brightness.dark
+                    ? Brightness.light
+                    : Brightness.dark,
+                statusBarBrightness: effectiveStatusBrightness,
+              );
+
+              final overlayFactor = (1.0 - opacity).clamp(0.0, 1.0);
+              final backButtonIconColor =
+                  Color.lerp(Colors.white, scheme.onSurface, opacity) ??
+                  Colors.white;
+
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: overlayStyle,
+                child: Stack(
+                  children: [
+                    child!,
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: appBarColor.withValues(alpha: 0.96 * opacity),
+                          border: Border(
+                            bottom: BorderSide(
+                              color: scheme.outlineVariant.withValues(
+                                alpha: 0.6 * opacity,
                               ),
-                            );
-                          },
-                          child: Text(
-                            album.artistName,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white70,
-                              decoration: TextDecoration.underline,
+                              width: 0.6,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      if (album.year != null) ...[
-                        Text(
-                          '${album.year}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          ' • ',
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                      Text(
-                        '${album.tracks.length} tracks',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      Text(
-                        ' • ',
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      Text(
-                        Formatters.formatBytes(album.totalSizeBytes),
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const Spacer(),
-                      FilterChip(
-                        tooltip: isPendingSync
-                            ? 'Pending sync to server'
-                            : (album.listened
-                                  ? 'Mark as Unlistened'
-                                  : 'Mark as Listened'),
-                        selected: album.listened,
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              album.listened ? 'Listened' : 'Mark as Listened',
+                        child: Padding(
+                          padding: EdgeInsets.only(top: topPadding),
+                          child: SizedBox(
+                            height: kToolbarHeight,
+                            child: Stack(
+                              children: [
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 12),
+                                    child: Tooltip(
+                                      message: MaterialLocalizations.of(context)
+                                          .backButtonTooltip,
+                                      child: _CircleActionButton(
+                                        size: 40,
+                                        fillColor: Colors.black.withValues(
+                                          alpha: 0.36 * overlayFactor,
+                                        ),
+                                        onTap: () =>
+                                            Navigator.of(context).maybePop(),
+                                        child: Icon(
+                                          Icons.arrow_back_rounded,
+                                          color: backButtonIconColor,
+                                          size: 22,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (opacity > 0)
+                                  IgnorePointer(
+                                    child: Opacity(
+                                      opacity: opacity,
+                                      child: Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 64,
+                                          ),
+                                          child: Text(
+                                            album.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w700,
+                                              color: scheme.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                            if (isPendingSync) ...[
-                              const SizedBox(width: 4),
-                              const Icon(Icons.cloud_upload_outlined, size: 14),
-                            ],
-                          ],
-                        ),
-                        avatar: Icon(
-                          album.listened
-                              ? Icons.check_circle_rounded
-                              : Icons.radio_button_unchecked,
-                          color: album.listened ? Colors.green : null,
-                          size: 18,
-                        ),
-                        onSelected: (_) async {
-                          await ref
-                              .read(libraryNotifierProvider.notifier)
-                              .toggleListened(
-                                album.id,
-                                currentListened: album.listened,
-                              );
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: album.tracks.isEmpty
-                              ? null
-                              : () {
-                                  ref
-                                      .read(audioControllerProvider)
-                                      .playAlbum(album);
-                                },
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('Play Album'),
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      _DownloadActionButton(
-                        album: album,
-                        downloadItem: downloadItem,
-                        isDownloaded: isDownloaded,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'TRACKS',
-                    style: TextStyle(
-                      fontSize: 12,
-                      letterSpacing: 1.2,
-                      fontWeight: FontWeight.bold,
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              );
+            },
+            child: scrollBody,
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CircleActionButton extends StatelessWidget {
+  const _CircleActionButton({
+    required this.size,
+    required this.fillColor,
+    required this.child,
+    this.onTap,
+  });
+
+  final double size;
+  final Color fillColor;
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = SizedBox(
+      width: size,
+      height: size,
+      child: Center(child: child),
+    );
+
+    return Material(
+      color: fillColor,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+    );
+  }
+}
+
+class _PlayPillButton extends ConsumerWidget {
+  const _PlayPillButton({required this.album});
+
+  final Album album;
+
+  static const Color _playInk = Color(0xFF121214);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 156, minHeight: 46),
+      child: FilledButton.icon(
+        onPressed: album.tracks.isEmpty
+            ? null
+            : () {
+                ref.read(audioControllerProvider).playAlbum(album);
+              },
+        icon: const Icon(Icons.play_arrow_rounded, size: 24),
+        label: const Text(
+          'Play',
+          style: TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
+          ),
+        ),
+        style: FilledButton.styleFrom(
+          shape: const StadiumBorder(),
+          backgroundColor: Colors.white,
+          foregroundColor: _playInk,
+          disabledBackgroundColor: Colors.white.withValues(alpha: 0.35),
+          disabledForegroundColor: _playInk.withValues(alpha: 0.55),
+          elevation: 3,
+          shadowColor: Colors.black.withValues(alpha: 0.28),
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 11),
+        ),
+      ),
+    );
+  }
+}
+
+class _ListenedActionButton extends ConsumerWidget {
+  const _ListenedActionButton({
+    required this.album,
+    required this.isPendingSync,
+  });
+
+  final Album album;
+  final bool isPendingSync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tooltip = isPendingSync
+        ? 'Pending sync to server'
+        : (album.listened ? 'Mark as Unlistened' : 'Mark as Listened');
+
+    return Tooltip(
+      message: tooltip,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          _CircleActionButton(
+            size: 46,
+            fillColor: Colors.white.withValues(
+              alpha: album.listened ? 0.30 : 0.18,
+            ),
+            onTap: () async {
+              await ref
+                  .read(libraryNotifierProvider.notifier)
+                  .toggleListened(album.id, currentListened: album.listened);
+            },
+            child: Icon(
+              album.listened
+                  ? Icons.check_circle_rounded
+                  : Icons.check_circle_outline_rounded,
+              color: Colors.white,
+              size: 22,
             ),
           ),
-          SliverList(
-            delegate: SliverChildBuilderDelegate((context, index) {
-              final track = album.tracks[index];
-              return TrackListTile(track: track, album: album, index: index);
-            }, childCount: album.tracks.length),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 80)),
+          if (isPendingSync)
+            Positioned(
+              top: 0,
+              right: 0,
+              child: Container(
+                width: 18,
+                height: 18,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.cloud_upload_outlined,
+                  size: 11,
+                  color: Color(0xFF121214),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -330,75 +647,114 @@ class _DownloadActionButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final status = downloadItem?.status;
 
     if (status == DownloadStatus.downloading ||
         status == DownloadStatus.extracting) {
       final item = downloadItem!;
       final isDownloading = status == DownloadStatus.downloading;
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
+      return _CircleActionButton(
+        size: 46,
+        fillColor: Colors.white.withValues(alpha: 0.18),
+        child: Stack(
+          alignment: Alignment.center,
           children: [
             SizedBox(
-              width: 16,
-              height: 16,
+              width: 34,
+              height: 34,
               child: CircularProgressIndicator(
                 value: (isDownloading && !item.isIndeterminate)
                     ? item.progress
                     : null,
-                strokeWidth: 2,
+                strokeWidth: 2.5,
+                color: Colors.white,
               ),
             ),
-            const SizedBox(width: 8),
-            Text(
-              isDownloading
-                  ? (item.isIndeterminate
-                        ? (item.receivedBytes > 0
-                              ? Formatters.formatBytes(item.receivedBytes)
-                              : 'Downloading...')
-                        : '${item.progressPercent}%')
-                  : 'Extracting...',
-              style: const TextStyle(fontSize: 12),
-            ),
+            if (isDownloading && !item.isIndeterminate)
+              Text(
+                '${item.progressPercent}%',
+                style: const TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              )
+            else if (!isDownloading)
+              const Icon(
+                Icons.unarchive_rounded,
+                size: 16,
+                color: Colors.white,
+              ),
           ],
         ),
       );
     }
 
     if (status == DownloadStatus.failed) {
-      return IconButton.filledTonal(
-        icon: Icon(Icons.error_outline_rounded, color: theme.colorScheme.error),
-        tooltip: downloadItem?.errorMessage ?? 'Download failed (Tap to retry)',
-        onPressed: () {
-          ref.read(downloadedAlbumsProvider.notifier).startDownload(album);
-        },
+      return Tooltip(
+        message: downloadItem?.errorMessage ?? 'Download failed (Tap to retry)',
+        child: _CircleActionButton(
+          size: 46,
+          fillColor: Colors.redAccent.withValues(alpha: 0.28),
+          onTap: () {
+            ref.read(downloadedAlbumsProvider.notifier).startDownload(album);
+          },
+          child: const Icon(
+            Icons.error_outline_rounded,
+            color: Color(0xFFFFB4AB),
+            size: 22,
+          ),
+        ),
       );
     }
 
     if (isDownloaded) {
-      return IconButton.filledTonal(
-        icon: const Icon(Icons.download_done_rounded, color: Colors.green),
-        tooltip: 'Downloaded (Tap to remove)',
-        onPressed: () {
-          showDeleteOfflineAlbumDialog(context, ref, album);
-        },
+      return Tooltip(
+        message: 'Downloaded (Tap to remove)',
+        child: _CircleActionButton(
+          size: 46,
+          fillColor: Colors.white.withValues(alpha: 0.30),
+          onTap: () {
+            showDeleteOfflineAlbumDialog(context, ref, album);
+          },
+          child: const Icon(
+            Icons.download_done_rounded,
+            color: Colors.white,
+            size: 22,
+          ),
+        ),
       );
     }
 
-    return IconButton.filledTonal(
-      icon: const Icon(Icons.download_rounded),
-      tooltip: 'Download Album Zip',
-      onPressed: () {
-        ref.read(downloadedAlbumsProvider.notifier).startDownload(album);
-      },
+    return Tooltip(
+      message: 'Download Album Zip',
+      child: _CircleActionButton(
+        size: 46,
+        fillColor: Colors.white.withValues(alpha: 0.18),
+        onTap: () {
+          ref.read(downloadedAlbumsProvider.notifier).startDownload(album);
+        },
+        child: const Icon(
+          Icons.download_rounded,
+          color: Colors.white,
+          size: 22,
+        ),
+      ),
     );
   }
+}
+
+String? _formatActiveDownloadStatus(DownloadItem? item) {
+  if (item == null) return null;
+  return switch (item.status) {
+    DownloadStatus.downloading when !item.isIndeterminate =>
+      'Downloading · ${item.progressPercent}%',
+    DownloadStatus.downloading when item.receivedBytes > 0 =>
+      'Downloading · ${Formatters.formatBytes(item.receivedBytes)}',
+    DownloadStatus.downloading => 'Downloading...',
+    DownloadStatus.extracting => 'Extracting...',
+    _ => null,
+  };
 }
 
 Album _mergeOfflinePaths(Album album, Album? downloadedAlbum) {
