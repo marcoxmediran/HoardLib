@@ -41,6 +41,9 @@ class AlbumCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final apiClient = ref.watch(apiClientProvider);
     final activeDownloads = ref.watch(activeDownloadsProvider);
+    final pendingChanges = ref.watch(pendingListenedChangesProvider);
+    final effectiveListened = pendingChanges[album.id] ?? album.listened;
+    final isPendingSync = pendingChanges.containsKey(album.id);
     final isDownloaded = ref
         .watch(downloadedAlbumsProvider.notifier)
         .isAlbumDownloaded(album.id);
@@ -151,21 +154,47 @@ class AlbumCard extends ConsumerWidget {
                 ),
               if (showStatusBadges)
                 IconButton(
-                  icon: Icon(
-                    album.listened
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    color: album.listened
-                        ? Colors.green
-                        : theme.colorScheme.outline,
-                  ),
-                  tooltip: album.listened
-                      ? 'Mark as Unlistened'
-                      : 'Mark as Listened',
+                  icon: isPendingSync
+                      ? Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Icon(
+                              effectiveListened
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              color: effectiveListened
+                                  ? Colors.green
+                                  : theme.colorScheme.outline,
+                            ),
+                            Positioned(
+                              right: -4,
+                              bottom: -3,
+                              child: Icon(
+                                Icons.cloud_upload_outlined,
+                                size: 12,
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Icon(
+                          effectiveListened
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: effectiveListened
+                              ? Colors.green
+                              : theme.colorScheme.outline,
+                        ),
+                  tooltip:
+                      '${effectiveListened ? 'Mark as Unlistened' : 'Mark as Listened'}'
+                      '${isPendingSync ? ' (Pending sync)' : ''}',
                   onPressed: () {
                     ref
                         .read(libraryNotifierProvider.notifier)
-                        .toggleListened(album.id);
+                        .toggleListened(
+                          album.id,
+                          currentListened: effectiveListened,
+                        );
                   },
                 ),
               IconButton(
@@ -252,12 +281,21 @@ class AlbumCard extends ConsumerWidget {
                                 color: Colors.lightGreenAccent,
                               ),
                             ),
+                          if (isPendingSync)
+                            const Padding(
+                              padding: EdgeInsets.only(right: 4),
+                              child: Icon(
+                                Icons.cloud_upload_outlined,
+                                size: 12,
+                                color: Colors.amberAccent,
+                              ),
+                            ),
                           Icon(
-                            album.listened
+                            effectiveListened
                                 ? Icons.check_circle
                                 : Icons.fiber_new,
                             size: 13,
-                            color: album.listened
+                            color: effectiveListened
                                 ? Colors.greenAccent
                                 : Colors.orangeAccent,
                           ),

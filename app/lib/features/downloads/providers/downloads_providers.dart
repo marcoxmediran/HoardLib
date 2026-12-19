@@ -75,6 +75,17 @@ class DownloadedAlbumsNotifier extends StateNotifier<List<Album>> {
     _ref.invalidate(storageUsageProvider);
   }
 
+  /// Updates the local [listened] status for [albumId] if it is downloaded.
+  Future<void> updateAlbumListened(int albumId, bool listened) async {
+    final updated = await _downloadService.updateDownloadedAlbumListened(
+      albumId,
+      listened,
+    );
+    if (updated) {
+      loadDownloadedAlbums();
+    }
+  }
+
   /// Returns whether [albumId] is currently downloaded offline.
   bool isAlbumDownloaded(int albumId) => state.any((a) => a.id == albumId);
 }

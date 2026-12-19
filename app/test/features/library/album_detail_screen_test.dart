@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardlib/core/constants/app_constants.dart';
+import 'package:hoardlib/core/network/api_client.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/downloads/services/download_service.dart';
@@ -13,7 +14,30 @@ import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/library/presentation/screens/album_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/widgets/track_list_tile.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
+import 'package:hoardlib/features/library/services/pending_listened_store.dart';
+import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'dart:typed_data';
+
+class _OfflineHttpAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) {
+    return Future.error(
+      DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+      ),
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 class _FakeDownloadService extends DownloadService {
   _FakeDownloadService(super.storage);
@@ -258,4 +282,54 @@ void main() {
     expect(find.text('Cannot reach HoardLib Server'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
+
+  testWidgets(
+    'tapping Mark as Listened on downloaded album while offline stages change with pending indicator',
+    (WidgetTester tester) async {
+      final storageService = await createStorageWithDownloadedAlbum();
+      final offlineApiClient = ApiClient(
+        baseUrl: 'http://localhost:8080',
+        httpClientAdapter: _OfflineHttpAdapter(),
+      );
+      final requestOptions = RequestOptions(path: '/api/albums/42');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            apiClientProvider.overrideWithValue(offlineApiClient),
+            albumDetailProvider(testAlbum.id).overrideWith(
+              (ref) => Future.error(
+                DioException(
+                  requestOptions: requestOptions,
+                  type: DioExceptionType.connectionError,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: AlbumDetailScreen(
+              albumId: testAlbum.id,
+              initialAlbum: testAlbum,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mark as Listened'), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
+
+      await tester.tap(find.text('Mark as Listened'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Listened'), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_upload_outlined), findsOneWidget);
+      expect(PendingListenedStore(storageService).load(), {testAlbum.id: true});
+
+      // Unmount ProviderScope so any periodic retry timer is disposed cleanly.
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

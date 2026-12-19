@@ -1,6 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoardlib/core/constants/app_constants.dart';
+import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/features/downloads/services/download_service.dart';
+import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Track _makeTrack({
   required int id,
@@ -209,5 +215,48 @@ void main() {
       expect(matched[0].localFilePath, '/tmp/tracks/01. Cover.flac');
       expect(matched[1].localFilePath, '/tmp/tracks/02. Second Track.flac');
     });
+  });
+
+  group('DownloadService.updateDownloadedAlbumListened', () {
+    const album = Album(
+      id: 42,
+      title: 'Test Album',
+      year: 2024,
+      listened: false,
+      hasCover: false,
+      coverUrl: '',
+      downloadUrl: '/albums/42/download',
+      artistName: 'Test Artist',
+      artistId: 1,
+      isDownloaded: true,
+    );
+
+    test('updates listened status and returns true when changed', () async {
+      SharedPreferences.setMockInitialValues({
+        AppConstants.keyDownloadedAlbums: jsonEncode([album.toJson()]),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final service = DownloadService(StorageService(prefs));
+
+      final changed = await service.updateDownloadedAlbumListened(42, true);
+
+      expect(changed, isTrue);
+      expect(service.getDownloadedAlbums().single.listened, isTrue);
+    });
+
+    test(
+      'returns false when album is missing or status is unchanged',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          AppConstants.keyDownloadedAlbums: jsonEncode([album.toJson()]),
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final service = DownloadService(StorageService(prefs));
+
+        expect(await service.updateDownloadedAlbumListened(999, true), isFalse);
+        expect(await service.updateDownloadedAlbumListened(42, false), isFalse);
+        expect(service.getDownloadedAlbums().single.listened, isFalse);
+      },
+    );
   });
 }

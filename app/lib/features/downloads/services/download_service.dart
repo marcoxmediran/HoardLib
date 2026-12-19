@@ -102,6 +102,16 @@ class DownloadService(final StorageService _storageService) {
     await _saveDownloadedAlbums(current);
   }
 
+  /// Updates the persisted [listened] status for a downloaded album, if present.
+  Future<bool> updateDownloadedAlbumListened(int albumId, bool listened) async {
+    final current = getDownloadedAlbums();
+    final index = current.indexWhere((a) => a.id == albumId);
+    if (index < 0 || current[index].listened == listened) return false;
+    current[index] = current[index].copyWith(listened: listened);
+    await _saveDownloadedAlbums(current);
+    return true;
+  }
+
   Future<String> _getAlbumsDirectoryPath() async {
     final appDocDir = await getApplicationDocumentsDirectory();
     final albumsDir = Directory('${appDocDir.path}/hoardlib/albums');

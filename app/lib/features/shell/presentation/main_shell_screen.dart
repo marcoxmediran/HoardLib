@@ -12,6 +12,7 @@ import 'package:hoardlib/features/player/presentation/widgets/mini_player_dock.d
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/server_status_badge.dart';
 import 'package:hoardlib/features/settings/presentation/widgets/settings_dialog.dart';
+import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:hoardlib/features/stats/presentation/screens/stats_screen.dart';
 import 'package:hoardlib/features/stats/providers/stats_providers.dart';
 
@@ -76,15 +77,21 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
       if (mounted) {
         ref.read(playbackTrackerProvider).start();
         ref.read(audioControllerProvider).restoreLastPlayback();
+        ref.read(pendingListenedChangesProvider.notifier).syncPendingChanges();
       }
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
+    final pendingNotifier = ref.read(pendingListenedChangesProvider.notifier);
+    if (state == AppLifecycleState.resumed) {
+      pendingNotifier.setForeground(true);
+      pendingNotifier.syncPendingChanges();
+    } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.inactive) {
+      pendingNotifier.setForeground(false);
       ref.read(playbackTrackerProvider).flush();
       ref.read(audioControllerProvider).saveCurrentPlaybackState();
     }
@@ -202,6 +209,13 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   @override
   Widget build(BuildContext context) {
     final canPopCurrentTab = _canPopCurrentTab;
+
+    ref.listen<AsyncValue<bool>>(serverStatusProvider, (prev, next) {
+      if (next.valueOrNull == true &&
+          ref.read(pendingListenedChangesProvider).isNotEmpty) {
+        ref.read(pendingListenedChangesProvider.notifier).syncPendingChanges();
+      }
+    });
 
     return PopScope(
       canPop: !_isPlayerOpen && !_isQueueOpen && !canPopCurrentTab,

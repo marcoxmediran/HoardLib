@@ -33,16 +33,23 @@ class AlbumDetailScreen extends ConsumerWidget {
     final albumAsync = ref.watch(albumDetailProvider(albumId));
     final activeDownloads = ref.watch(activeDownloadsProvider);
     final downloadedAlbums = ref.watch(downloadedAlbumsProvider);
+    final pendingChanges = ref.watch(pendingListenedChangesProvider);
     final downloadedAlbum = downloadedAlbums
         .where((a) => a.id == albumId)
         .firstOrNull;
     final isDownloaded = downloadedAlbum != null;
     final downloadItem = activeDownloads[albumId];
 
+    final pendingListened = pendingChanges[albumId];
+    final isPendingSync = pendingListened != null;
+
     final rawAlbum = albumAsync.valueOrNull ?? downloadedAlbum ?? initialAlbum;
-    final album = rawAlbum != null
+    final mergedAlbum = rawAlbum != null
         ? _mergeOfflinePaths(rawAlbum, downloadedAlbum)
         : null;
+    final album = mergedAlbum != null && pendingListened != null
+        ? mergedAlbum.copyWith(listened: pendingListened)
+        : mergedAlbum;
 
     if (album == null && albumAsync.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -221,9 +228,23 @@ class AlbumDetailScreen extends ConsumerWidget {
                       ),
                       const Spacer(),
                       FilterChip(
+                        tooltip: isPendingSync
+                            ? 'Pending sync to server'
+                            : (album.listened
+                                  ? 'Mark as Unlistened'
+                                  : 'Mark as Listened'),
                         selected: album.listened,
-                        label: Text(
-                          album.listened ? 'Listened' : 'Mark as Listened',
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              album.listened ? 'Listened' : 'Mark as Listened',
+                            ),
+                            if (isPendingSync) ...[
+                              const SizedBox(width: 4),
+                              const Icon(Icons.cloud_upload_outlined, size: 14),
+                            ],
+                          ],
                         ),
                         avatar: Icon(
                           album.listened
@@ -235,7 +256,10 @@ class AlbumDetailScreen extends ConsumerWidget {
                         onSelected: (_) async {
                           await ref
                               .read(libraryNotifierProvider.notifier)
-                              .toggleListened(album.id);
+                              .toggleListened(
+                                album.id,
+                                currentListened: album.listened,
+                              );
                         },
                       ),
                     ],

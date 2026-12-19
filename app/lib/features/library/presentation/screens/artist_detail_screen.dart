@@ -21,12 +21,16 @@ class ArtistDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final artistAsync = ref.watch(artistDetailProvider(artistId));
+    final pendingChanges = ref.watch(pendingListenedChangesProvider);
 
     return Scaffold(
       appBar: AppBar(title: Text(artistName)),
       body: artistAsync.when(
         data: (artist) {
-          final albums = artist.albums;
+          final albums = applyPendingListenedToAlbums(
+            artist.albums,
+            pendingChanges,
+          );
           if (albums.isEmpty) {
             return const AppErrorView(
               icon: Icons.album_outlined,

@@ -325,16 +325,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final apiClient = ref.watch(apiClientProvider);
     final allAlbumsAsync = ref.watch(allAlbumsProvider);
     final artistsAsync = ref.watch(artistsProvider);
+    final pendingChanges = ref.watch(pendingListenedChangesProvider);
 
-    final filteredAlbums = switch (allAlbumsAsync.valueOrNull) {
+    final effectiveAlbums = switch (allAlbumsAsync.valueOrNull) {
+      final albums? => applyPendingListenedToAlbums(albums, pendingChanges),
+      null => null,
+    };
+    final effectiveArtists = switch (artistsAsync.valueOrNull) {
+      final artists? => applyPendingListenedToArtists(artists, pendingChanges),
+      null => null,
+    };
+
+    final filteredAlbums = switch (effectiveAlbums) {
       final albums? => _filterAndSortAlbums(albums),
       null => null,
     };
-    final unlistenedCount = switch (allAlbumsAsync.valueOrNull) {
+    final unlistenedCount = switch (effectiveAlbums) {
       final albums? => albums.where((a) => !a.listened).length,
       null => null,
     };
-    final filteredArtists = switch (artistsAsync.valueOrNull) {
+    final filteredArtists = switch (effectiveArtists) {
       final artists? => _filterAndSortArtists(artists),
       null => null,
     };
@@ -364,10 +374,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         isGrid: _viewType == LibraryViewType.albums && _isGridView,
         enabled: itemLabels.isNotEmpty,
         child: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(allAlbumsProvider);
-            ref.invalidate(artistsProvider);
-          },
+          onRefresh: () =>
+              ref.read(libraryNotifierProvider.notifier).refreshLibrary(),
           child: CustomScrollView(
             controller: _scrollController,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -423,12 +431,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               if (_viewType == LibraryViewType.albums)
                 allAlbumsAsync.when(
                   data: (albums) {
+                    final resolvedAlbums = applyPendingListenedToAlbums(
+                      albums,
+                      pendingChanges,
+                    );
                     final filtered =
-                        filteredAlbums ?? _filterAndSortAlbums(albums);
+                        filteredAlbums ?? _filterAndSortAlbums(resolvedAlbums);
 
                     if (filtered.isEmpty) {
                       final isCaughtUp =
-                          albums.isNotEmpty &&
+                          resolvedAlbums.isNotEmpty &&
                           _albumFilter == AlbumFilterType.unlistened &&
                           _searchQuery.isEmpty;
                       if (isCaughtUp) {
@@ -504,8 +516,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               else
                 artistsAsync.when(
                   data: (artists) {
+                    final resolvedArtists = applyPendingListenedToArtists(
+                      artists,
+                      pendingChanges,
+                    );
                     final filtered =
-                        filteredArtists ?? _filterAndSortArtists(artists);
+                        filteredArtists ??
+                        _filterAndSortArtists(resolvedArtists);
 
                     if (filtered.isEmpty) {
                       final hasSearch = _searchQuery.isNotEmpty;

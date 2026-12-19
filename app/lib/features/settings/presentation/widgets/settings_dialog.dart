@@ -74,6 +74,7 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
     final storageUsageAsync = ref.watch(storageUsageProvider);
     final libraryState = ref.watch(libraryNotifierProvider);
     final listeningHistoryAsync = ref.watch(listeningHistoryProvider);
+    final pendingChanges = ref.watch(pendingListenedChangesProvider);
 
     return DraggableScrollableSheet(
       initialChildSize: 0.85,
@@ -397,6 +398,38 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                   error: (_, _) => const Text('Storage info unavailable'),
                 ),
               ),
+              if (pendingChanges.isNotEmpty)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.cloud_upload_outlined),
+                  title: const Text('Pending Sync'),
+                  subtitle: Text(
+                    '${pendingChanges.length} album status '
+                    '${pendingChanges.length == 1 ? 'change' : 'changes'} waiting to sync',
+                  ),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      final synced = await ref
+                          .read(pendingListenedChangesProvider.notifier)
+                          .syncPendingChanges();
+                      if (!context.mounted) return;
+                      final remaining = ref
+                          .read(pendingListenedChangesProvider)
+                          .length;
+                      final message = remaining == 0
+                          ? 'Synced $synced '
+                                '${synced == 1 ? 'change' : 'changes'}'
+                          : synced > 0
+                          ? 'Synced $synced '
+                                '${synced == 1 ? 'change' : 'changes'}, '
+                                '$remaining still pending'
+                          : 'Unable to reach server. Changes remain staged.';
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(message)));
+                    },
+                    child: const Text('Sync Now'),
+                  ),
+                ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.bar_chart_rounded),
