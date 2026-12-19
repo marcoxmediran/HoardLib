@@ -208,7 +208,7 @@ void main() {
 
       expect(find.byType(PlayerScreen), findsOneWidget);
 
-      await tester.tap(find.text('Queue (1)'));
+      await tester.tap(find.text('Up Next'));
       await tester.pumpAndSettle();
 
       final sheetSelectorFinder = find.byWidgetPredicate(
@@ -231,7 +231,7 @@ void main() {
 
       // Re-open queue and verify Android back navigation pops only the queue
       // first, then closes PlayerScreen on the second back navigation.
-      await tester.tap(find.text('Queue (1)'));
+      await tester.tap(find.text('Up Next'));
       await tester.pumpAndSettle();
       expect(sheetSelectorFinder, findsOneWidget);
 

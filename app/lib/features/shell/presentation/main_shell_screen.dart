@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/features/downloads/presentation/screens/downloads_screen.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/presentation/screens/album_detail_screen.dart';
+import 'package:hoardlib/features/library/presentation/screens/artist_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/screens/library_screen.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
@@ -211,6 +212,16 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     );
   }
 
+  void _openArtistFromPlayer(int artistId, String artistName) {
+    _collapsePlayer();
+    _navigatorKeys[_currentIndex].currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ArtistDetailScreen(artistId: artistId, artistName: artistName),
+      ),
+    );
+  }
+
   void _handlePlayerDragUpdate(DragUpdateDetails details) {
     final height = MediaQuery.sizeOf(context).height;
     if (height <= 0) return;
@@ -244,6 +255,9 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   @override
   Widget build(BuildContext context) {
     final canPopCurrentTab = _canPopCurrentTab;
+
+    // Pre-extract and keep the current album palette cached while the player is collapsed.
+    ref.listen<AsyncValue<dynamic>>(currentAlbumPaletteProvider, (_, _) {});
 
     ref.listen<AsyncValue<bool>>(serverStatusProvider, (prev, next) {
       if (next.valueOrNull == true &&
@@ -392,6 +406,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
               child: PlayerScreen(
                 onClose: _collapsePlayer,
                 onOpenAlbum: _openAlbumFromPlayer,
+                onOpenArtist: _openArtistFromPlayer,
                 onQueueOpenChanged: (isOpen) {
                   if (isOpen != _isQueueOpen) {
                     setState(() => _isQueueOpen = isOpen);

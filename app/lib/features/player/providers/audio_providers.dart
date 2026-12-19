@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
+import 'package:hoardlib/core/story/story_palette.dart';
+import 'package:hoardlib/core/story/story_providers.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
@@ -542,4 +547,30 @@ final currentTrackLyricsProvider = FutureProvider.autoDispose<LyricsData?>((
   if (track == null) return null;
   final service = ref.watch(lyricsServiceProvider);
   return service.loadLyrics(track);
+});
+
+/// Extracts and caches the ambient [StoryPalette] for the currently loaded album cover.
+final currentAlbumPaletteProvider = FutureProvider<StoryPalette?>((ref) async {
+  final album = ref.watch(currentAlbumProvider);
+  if (album == null) return null;
+
+  final localPath = album.localCoverPath;
+  final hasLocalFile = localPath != null && File(localPath).existsSync();
+  final apiClient = ref.watch(apiClientProvider);
+  final resolvedCoverUrl = album.coverUrl.isNotEmpty
+      ? apiClient.resolveUrl(album.coverUrl)
+      : null;
+  final hasNetworkCover =
+      album.hasCover && resolvedCoverUrl != null && resolvedCoverUrl.isNotEmpty;
+
+  if (!hasLocalFile && !hasNetworkCover) return null;
+
+  final ImageProvider provider = hasLocalFile
+      ? FileImage(File(localPath))
+      : CachedNetworkImageProvider(resolvedCoverUrl!);
+
+  final extracted = await ref
+      .read(storyColorExtractorProvider)
+      .extractFromImageProvider(provider);
+  return extracted == StoryPalette.fallback ? null : extracted;
 });
