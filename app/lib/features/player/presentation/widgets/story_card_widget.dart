@@ -1,9 +1,8 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/core/story/story_palette.dart';
+import 'package:hoardlib/features/player/presentation/widgets/swirled_story_backdrop.dart';
 
 /// Fixed 9:16 story card layout showing album art, track title/artist, and HoardLib branding.
 class StoryCardWidget extends StatelessWidget {
@@ -76,7 +75,9 @@ class StoryCardWidget extends StatelessWidget {
             ),
           ),
           if (coverImageProvider != null)
-            Positioned.fill(child: _buildSwirledBackdrop(coverImageProvider!)),
+            Positioned.fill(
+              child: SwirledStoryBackdrop(imageProvider: coverImageProvider!),
+            ),
           Center(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(48, 76, 48, 84),
@@ -191,89 +192,6 @@ class StoryCardWidget extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  Widget _buildSwirledBackdrop(ImageProvider provider) {
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ColorFiltered(
-            colorFilter: ColorFilter.matrix(_saturationMatrix(1.35)),
-            child: ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(
-                sigmaX: 44,
-                sigmaY: 44,
-                tileMode: ui.TileMode.mirror,
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Transform.scale(
-                    scale: 1.85,
-                    child: Transform.rotate(
-                      angle: -0.45,
-                      child: Image(
-                        image: provider,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-                  Opacity(
-                    opacity: 0.5,
-                    child: Transform.translate(
-                      offset: const Offset(36, 64),
-                      child: Transform.scale(
-                        scale: 2.1,
-                        child: Transform.rotate(
-                          angle: 2.2,
-                          child: Image(
-                            image: provider,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          ColoredBox(color: Colors.black.withValues(alpha: 0.10)),
-        ],
-      ),
-    );
-  }
-
-  static List<double> _saturationMatrix(double saturation) {
-    final invSat = 1 - saturation;
-    final r = 0.2126 * invSat;
-    final g = 0.7152 * invSat;
-    final b = 0.0722 * invSat;
-    return [
-      r + saturation,
-      g,
-      b,
-      0,
-      0,
-      r,
-      g + saturation,
-      b,
-      0,
-      0,
-      r,
-      g,
-      b + saturation,
-      0,
-      0,
-      0,
-      0,
-      0,
-      1,
-      0,
-    ];
   }
 
   Widget _buildArtFallback() {
