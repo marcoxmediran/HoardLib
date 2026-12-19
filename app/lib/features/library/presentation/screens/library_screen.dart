@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/constants/app_constants.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
-import 'package:hoardlib/core/widgets/album_cover_image.dart';
 import 'package:hoardlib/core/widgets/alphabetical_scrubber.dart';
 import 'package:hoardlib/core/widgets/collection_search_sliver.dart';
 import 'package:hoardlib/core/widgets/server_unreachable_view.dart';
@@ -14,10 +13,10 @@ import 'package:hoardlib/features/library/presentation/screens/album_detail_scre
 import 'package:hoardlib/features/library/presentation/screens/artist_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_sort_button.dart';
+import 'package:hoardlib/features/library/presentation/widgets/artist_profile_image.dart';
 import 'package:hoardlib/features/library/presentation/widgets/artist_sort_button.dart';
 import 'package:hoardlib/features/library/presentation/widgets/random_album_sheet.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
-import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 
 enum LibraryViewType { albums, artists }
 
@@ -119,16 +118,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }).toList();
     filtered.sort(_artistSort.compare);
     return filtered;
-  }
-
-  Album? _representativeAlbum(Artist artist) {
-    for (final album in artist.albums) {
-      final hasLocal =
-          album.localCoverPath != null && album.localCoverPath!.isNotEmpty;
-      final hasRemote = album.hasCover && album.coverUrl.isNotEmpty;
-      if (hasLocal || hasRemote) return album;
-    }
-    return artist.albums.isEmpty ? null : artist.albums.first;
   }
 
   Widget _buildControlBar({
@@ -373,7 +362,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final apiClient = ref.watch(apiClientProvider);
     final allAlbumsAsync = ref.watch(allAlbumsProvider);
     final artistsAsync = ref.watch(artistsProvider);
     final pendingChanges = ref.watch(pendingListenedChangesProvider);
@@ -607,11 +595,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             .length;
                         final allListened =
                             albumsCount > 0 && listenedCount == albumsCount;
-                        final coverAlbum = _representativeAlbum(artist);
-                        final resolvedCoverUrl =
-                            coverAlbum != null && coverAlbum.coverUrl.isNotEmpty
-                            ? apiClient.resolveUrl(coverAlbum.coverUrl)
-                            : null;
+                        final coverAlbum =
+                            ArtistProfileImage.selectRepresentativeAlbum(
+                              artist.albums,
+                            );
 
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(
@@ -622,12 +609,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             child: SizedBox(
                               width: 44,
                               height: 44,
-                              child: AlbumCoverImage(
-                                localCoverPath: coverAlbum?.localCoverPath,
-                                hasCover: coverAlbum?.hasCover ?? false,
-                                resolvedCoverUrl: resolvedCoverUrl,
-                                fallbackIcon: Icons.person_rounded,
+                              child: ArtistProfileImage(
+                                artistName: artist.name,
+                                fallbackAlbum: coverAlbum,
                                 fallbackIconSize: 22,
+                                alignment: const Alignment(0, -0.2),
                                 showLoadingSpinner: false,
                               ),
                             ),
@@ -666,6 +652,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 builder: (_) => ArtistDetailScreen(
                                   artistId: artist.id,
                                   artistName: artist.name,
+                                  initialArtist: artist,
                                 ),
                               ),
                             );

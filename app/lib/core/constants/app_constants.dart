@@ -9,6 +9,7 @@ class AppConstants {
   static const String keyLibraryAlbumFilter = 'hoardlib_library_album_filter';
   static const String keyPendingListenedChanges =
       'hoardlib_pending_listened_changes_v1';
+  static const String keyArtistImageCache = 'hoardlib_artist_image_cache_v1';
 
   // Default Server URL
   static const String defaultServerUrl = 'http://192.168.254.1:8080';

@@ -8,6 +8,7 @@ import 'package:hoardlib/features/library/data/library_repository.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/artist.dart';
 import 'package:hoardlib/features/library/models/scan_summary.dart';
+import 'package:hoardlib/features/library/services/artist_image_service.dart';
 import 'package:hoardlib/features/library/services/pending_listened_store.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 
@@ -214,6 +215,19 @@ final artistDetailProvider = FutureProvider.autoDispose.family<Artist, int>((
   final repository = ref.watch(libraryRepositoryProvider);
   return repository.getArtist(artistId);
 });
+
+/// Provides the [ArtistImageService] for resolving and caching artist profile photos.
+final artistImageServiceProvider = Provider<ArtistImageService>((ref) {
+  final storage = ref.watch(storageServiceProvider);
+  return ArtistImageService(storage);
+});
+
+/// Resolves the cached or remote profile photo URL for [artistName].
+final artistImageUrlProvider = FutureProvider.autoDispose
+    .family<String?, String>((ref, artistName) async {
+      final service = ref.watch(artistImageServiceProvider);
+      return service.getArtistImageUrl(artistName);
+    });
 
 /// Manages library-wide mutations such as triggering rescans and toggling listened state.
 class LibraryNotifier extends StateNotifier<AsyncValue<ScanSummary?>> {
