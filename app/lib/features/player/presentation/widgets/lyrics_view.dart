@@ -98,15 +98,21 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
     });
   }
 
+  void _startUserScrollResetTimer() {
+    _userScrollResetTimer?.cancel();
+    _userScrollResetTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        _isUserScrolling = false;
+      }
+    });
+  }
+
   bool _handleScrollNotification(UserScrollNotification notification) {
     if (notification.direction != ScrollDirection.idle) {
       _isUserScrolling = true;
-      _userScrollResetTimer?.cancel();
-      _userScrollResetTimer = Timer(const Duration(seconds: 3), () {
-        if (mounted) {
-          _isUserScrolling = false;
-        }
-      });
+      _startUserScrollResetTimer();
+    } else if (_isUserScrolling) {
+      _startUserScrollResetTimer();
     }
     return false;
   }
@@ -125,9 +131,14 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
     ThemeData theme,
     List<SyncedLyricLine> lines,
   ) {
-    final position =
-        ref.watch(playerPositionStreamProvider).valueOrNull ?? Duration.zero;
-    final activeIndex = _findActiveLineIndex(lines, position);
+    final activeIndex = ref.watch(
+      playerPositionStreamProvider.select(
+        (asyncPosition) => _findActiveLineIndex(
+          lines,
+          asyncPosition.valueOrNull ?? Duration.zero,
+        ),
+      ),
+    );
 
     if (activeIndex != _lastActiveIndex) {
       _lastActiveIndex = activeIndex;
@@ -136,39 +147,49 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
 
     return NotificationListener<UserScrollNotification>(
       onNotification: _handleScrollNotification,
-      child: ListView.builder(
+      child: SingleChildScrollView(
         controller: widget.scrollController,
         physics: widget.physics,
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-        itemCount: lines.length,
-        itemBuilder: (context, index) {
-          final line = lines[index];
-          final isActive = index == activeIndex;
-          final displayText = line.text.isEmpty ? '♪' : line.text;
-
-          return InkWell(
-            key: _lineKeys[index],
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => ref.read(audioControllerProvider).seek(line.timestamp),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              child: AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 180),
-                style: theme.textTheme.titleMedium!.copyWith(
-                  fontSize: _lyricsFontSize,
-                  fontWeight: FontWeight.w600,
-                  height: 1.35,
-                  color: isActive
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.55,
-                        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var index = 0; index < lines.length; index++)
+              InkWell(
+                key: _lineKeys[index],
+                borderRadius: BorderRadius.circular(10),
+                onTap: () {
+                  _userScrollResetTimer?.cancel();
+                  _isUserScrolling = false;
+                  ref
+                      .read(audioControllerProvider)
+                      .seek(lines[index].timestamp);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 10,
+                  ),
+                  child: AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 180),
+                    style: theme.textTheme.titleMedium!.copyWith(
+                      fontSize: _lyricsFontSize,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                      color: index == activeIndex
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant.withValues(
+                              alpha: 0.55,
+                            ),
+                    ),
+                    child: Text(
+                      lines[index].text.isEmpty ? '♪' : lines[index].text,
+                    ),
+                  ),
                 ),
-                child: Text(displayText),
               ),
-            ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
