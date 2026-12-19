@@ -5,6 +5,7 @@ import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
+import 'package:hoardlib/features/player/models/playback_queue_state.dart';
 import 'package:hoardlib/features/player/models/playback_snapshot.dart';
 import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/services/audio_player_service.dart';
@@ -72,12 +73,131 @@ class CurrentAlbumNotifier extends StateNotifier<Album?> {
   void setAlbum(Album album) {
     state = album;
   }
+
+  /// Clears the currently playing album.
+  void clearAlbum() {
+    state = null;
+  }
 }
 
 /// Provider for [CurrentAlbumNotifier].
 final currentAlbumProvider =
     StateNotifierProvider<CurrentAlbumNotifier, Album?>((ref) {
       return CurrentAlbumNotifier();
+    });
+
+/// Holds all open album playback queues and the currently active queue index.
+class PlaybackQueuesNotifier extends StateNotifier<PlaybackQueueState> {
+  PlaybackQueuesNotifier() : super(const PlaybackQueueState());
+
+  /// Replaces the full queue state.
+  void setQueuesState(PlaybackQueueState next) {
+    state = next;
+  }
+
+  /// Activates the queue for [album] (reusing it if already open) or appends a new queue.
+  ///
+  /// When reusing an existing queue, its saved loop and shuffle settings are preserved.
+  PlaybackSnapshot upsertAndActivate({
+    required Album album,
+    required int trackIndex,
+    int positionMs = 0,
+  }) {
+    final clampedIndex = album.tracks.isEmpty
+        ? 0
+        : trackIndex.clamp(0, album.tracks.length - 1);
+    final clampedPos = positionMs.clamp(0, 1 << 31);
+    final existingIndex = state.queues.indexWhere(
+      (q) => q.album.id == album.id,
+    );
+
+    final updatedQueues = List<PlaybackSnapshot>.from(state.queues);
+    final PlaybackSnapshot target;
+    final int targetIndex;
+
+    if (existingIndex >= 0) {
+      final existing = updatedQueues[existingIndex];
+      target = existing.copyWith(
+        album: album,
+        trackIndex: clampedIndex,
+        positionMs: clampedPos,
+      );
+      updatedQueues[existingIndex] = target;
+      targetIndex = existingIndex;
+    } else {
+      target = PlaybackSnapshot(
+        album: album,
+        trackIndex: clampedIndex,
+        positionMs: clampedPos,
+      );
+      updatedQueues.add(target);
+      targetIndex = updatedQueues.length - 1;
+    }
+
+    state = PlaybackQueueState(queues: updatedQueues, activeIndex: targetIndex);
+    return target;
+  }
+
+  /// Applies [updater] to the currently active queue, if one exists.
+  void updateActiveQueue(
+    PlaybackSnapshot Function(PlaybackSnapshot current) updater,
+  ) {
+    final activeIndex = state.activeIndex;
+    final activeQueue = state.activeQueue;
+    if (activeIndex == null || activeQueue == null) return;
+
+    final updatedQueues = List<PlaybackSnapshot>.from(state.queues);
+    updatedQueues[activeIndex] = updater(activeQueue);
+    state = state.copyWith(queues: updatedQueues);
+  }
+
+  /// Selects the queue at [index] as active and returns it, or `null` if out of range.
+  PlaybackSnapshot? selectQueue(int index) {
+    if (index < 0 || index >= state.queues.length) return null;
+    state = state.copyWith(activeIndex: index);
+    return state.queues[index];
+  }
+
+  /// Removes the queue at [index] and adjusts [PlaybackQueueState.activeIndex].
+  ({PlaybackQueueState state, bool removedActive}) removeQueue(int index) {
+    if (index < 0 || index >= state.queues.length) {
+      return (state: state, removedActive: false);
+    }
+
+    final updatedQueues = List<PlaybackSnapshot>.from(state.queues)
+      ..removeAt(index);
+    final previousActive = state.activeIndex;
+    final removedActive = index == previousActive;
+
+    final PlaybackQueueState next;
+    if (updatedQueues.isEmpty) {
+      next = const PlaybackQueueState();
+    } else if (removedActive) {
+      next = PlaybackQueueState(
+        queues: updatedQueues,
+        activeIndex: index.clamp(0, updatedQueues.length - 1),
+      );
+    } else if (previousActive != null && index < previousActive) {
+      next = PlaybackQueueState(
+        queues: updatedQueues,
+        activeIndex: previousActive - 1,
+      );
+    } else {
+      next = PlaybackQueueState(
+        queues: updatedQueues,
+        activeIndex: previousActive,
+      );
+    }
+
+    state = next;
+    return (state: next, removedActive: removedActive);
+  }
+}
+
+/// Provider for [PlaybackQueuesNotifier].
+final playbackQueuesProvider =
+    StateNotifierProvider<PlaybackQueuesNotifier, PlaybackQueueState>((ref) {
+      return PlaybackQueuesNotifier();
     });
 
 /// Provides the [PlaybackStateStore] for persisting the last played queue and position.
@@ -99,6 +219,7 @@ class AudioController {
   DateTime _lastPositionSaveAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _persistenceStarted = false;
   bool _isRestoring = false;
+  bool _isSwitchingQueue = false;
 
   /// Begins listening to player streams to persist playback state automatically.
   void startPersistence() {
@@ -107,17 +228,17 @@ class AudioController {
 
     _subscriptions.addAll([
       _service.currentIndexStream.listen((_) {
-        if (!_isRestoring) {
+        if (!_isRestoring && !_isSwitchingQueue) {
           saveCurrentPlaybackState();
         }
       }),
       _service.playerStateStream.listen((state) {
-        if (!_isRestoring && !state.playing) {
+        if (!_isRestoring && !_isSwitchingQueue && !state.playing) {
           saveCurrentPlaybackState();
         }
       }),
       _service.positionStream.listen((_) {
-        if (_isRestoring) return;
+        if (_isRestoring || _isSwitchingQueue) return;
         final now = DateTime.now();
         if (now.difference(_lastPositionSaveAt) >= _positionSaveInterval) {
           _lastPositionSaveAt = now;
@@ -125,19 +246,71 @@ class AudioController {
         }
       }),
       _service.loopModeStream.listen((_) {
-        if (!_isRestoring) {
+        if (!_isRestoring && !_isSwitchingQueue) {
           saveCurrentPlaybackState();
         }
       }),
       _service.shuffleModeEnabledStream.listen((_) {
-        if (!_isRestoring) {
+        if (!_isRestoring && !_isSwitchingQueue) {
           saveCurrentPlaybackState();
         }
       }),
     ]);
   }
 
-  /// Restores the last saved album, track index, and position, optionally auto-playing.
+  void _snapshotActiveQueue() {
+    final queueState = _ref.read(playbackQueuesProvider);
+    final activeQueue = queueState.activeQueue;
+    if (activeQueue == null) return;
+    final currentAlbum = _ref.read(currentAlbumProvider);
+    if (currentAlbum?.id != activeQueue.album.id) return;
+
+    final trackCount = activeQueue.album.tracks.length;
+    if (trackCount == 0) return;
+    final index = (_service.currentIndex ?? activeQueue.trackIndex).clamp(
+      0,
+      trackCount - 1,
+    );
+    final positionMs = _service.currentPosition.inMilliseconds.clamp(
+      0,
+      1 << 31,
+    );
+
+    _ref
+        .read(playbackQueuesProvider.notifier)
+        .updateActiveQueue(
+          (current) => current.copyWith(
+            trackIndex: index,
+            positionMs: positionMs,
+            loopMode: _service.currentLoopMode,
+            shuffleModeEnabled: _service.shuffleModeEnabled,
+          ),
+        );
+  }
+
+  Future<void> _loadQueueIntoPlayer(
+    PlaybackSnapshot queue, {
+    required bool autoPlay,
+  }) async {
+    _isSwitchingQueue = true;
+    try {
+      final apiClient = _ref.read(apiClientProvider);
+      _ref.read(currentAlbumProvider.notifier).setAlbum(queue.album);
+      await _service.playAlbum(
+        album: queue.album,
+        initialIndex: queue.trackIndex,
+        initialPositionMs: queue.positionMs,
+        autoPlay: autoPlay,
+        apiClient: apiClient,
+      );
+      await _service.setLoopMode(queue.loopMode);
+      await _service.setShuffleModeEnabled(queue.shuffleModeEnabled);
+    } finally {
+      _isSwitchingQueue = false;
+    }
+  }
+
+  /// Restores the last saved queues and active album, optionally auto-playing.
   Future<void> restoreLastPlayback({bool autoPlay = false}) async {
     startPersistence();
     if (_ref.read(currentAlbumProvider) != null) {
@@ -147,11 +320,13 @@ class AudioController {
       return;
     }
 
-    final snapshot = _store.load();
+    final queueState = _store.loadQueues();
+    final snapshot = queueState.activeQueue;
     if (snapshot == null) return;
 
     _isRestoring = true;
     try {
+      _ref.read(playbackQueuesProvider.notifier).setQueuesState(queueState);
       final nativeState = await _service.getNativePlaybackState();
       final hasLiveQueue =
           nativeState != null &&
@@ -191,7 +366,7 @@ class AudioController {
     }
   }
 
-  /// Persists the current album, track index, and playback position to storage.
+  /// Persists the current queues and active album playback position to storage.
   Future<void> saveCurrentPlaybackState({
     Album? albumOverride,
     int? indexOverride,
@@ -205,49 +380,96 @@ class AudioController {
       album.tracks.length - 1,
     );
     final positionMs =
-        positionMsOverride ?? _service.currentPosition.inMilliseconds;
+        (positionMsOverride ?? _service.currentPosition.inMilliseconds).clamp(
+          0,
+          1 << 31,
+        );
+    final loopMode = _service.currentLoopMode;
+    final shuffleModeEnabled = _service.shuffleModeEnabled;
 
-    _lastPositionSaveAt = DateTime.now();
-    await _store.save(
-      PlaybackSnapshot(
+    final queuesNotifier = _ref.read(playbackQueuesProvider.notifier);
+    final activeQueue = _ref.read(playbackQueuesProvider).activeQueue;
+    if (activeQueue == null || activeQueue.album.id != album.id) {
+      queuesNotifier.upsertAndActivate(
         album: album,
         trackIndex: index,
-        positionMs: positionMs.clamp(0, 1 << 31),
-        loopMode: _service.currentLoopMode,
-        shuffleModeEnabled: _service.shuffleModeEnabled,
+        positionMs: positionMs,
+      );
+    }
+    queuesNotifier.updateActiveQueue(
+      (current) => current.copyWith(
+        album: album,
+        trackIndex: index,
+        positionMs: positionMs,
+        loopMode: loopMode,
+        shuffleModeEnabled: shuffleModeEnabled,
       ),
     );
+
+    _lastPositionSaveAt = DateTime.now();
+    await _store.saveQueues(_ref.read(playbackQueuesProvider));
   }
 
-  /// Starts playing [album] from [initialIndex].
+  /// Starts playing [album] from [initialIndex], adding or reusing its queue.
   Future<void> playAlbum(Album album, {int initialIndex = 0}) async {
+    if (album.tracks.isEmpty) return;
     startPersistence();
-    final apiClient = _ref.read(apiClientProvider);
-    _ref.read(currentAlbumProvider.notifier).setAlbum(album);
-    await _service.playAlbum(
-      album: album,
-      initialIndex: initialIndex,
-      apiClient: apiClient,
-    );
-    await saveCurrentPlaybackState(
-      albumOverride: album,
-      indexOverride: initialIndex,
-      positionMsOverride: 0,
-    );
+    _snapshotActiveQueue();
+    final target = _ref
+        .read(playbackQueuesProvider.notifier)
+        .upsertAndActivate(
+          album: album,
+          trackIndex: initialIndex,
+          positionMs: 0,
+        );
+    await _loadQueueIntoPlayer(target, autoPlay: true);
+    await _store.saveQueues(_ref.read(playbackQueuesProvider));
   }
 
-  /// Starts playing [track] within [album].
+  /// Starts playing [track] within [album], adding or reusing the album's queue.
   Future<void> playTrack(Track track, Album album) async {
-    startPersistence();
-    final apiClient = _ref.read(apiClientProvider);
-    _ref.read(currentAlbumProvider.notifier).setAlbum(album);
     final trackIndex = album.tracks.indexWhere((t) => t.id == track.id);
-    await _service.playTrack(track: track, album: album, apiClient: apiClient);
-    await saveCurrentPlaybackState(
-      albumOverride: album,
-      indexOverride: trackIndex >= 0 ? trackIndex : 0,
-      positionMsOverride: 0,
-    );
+    await playAlbum(album, initialIndex: trackIndex >= 0 ? trackIndex : 0);
+  }
+
+  /// Switches playback to the queue at [index] and immediately starts playing.
+  Future<void> switchToQueue(int index) async {
+    startPersistence();
+    final currentState = _ref.read(playbackQueuesProvider);
+    if (index < 0 || index >= currentState.queues.length) return;
+    if (index == currentState.activeIndex) {
+      await _service.play();
+      return;
+    }
+
+    _snapshotActiveQueue();
+    final target = _ref
+        .read(playbackQueuesProvider.notifier)
+        .selectQueue(index);
+    if (target == null) return;
+    await _loadQueueIntoPlayer(target, autoPlay: true);
+    await _store.saveQueues(_ref.read(playbackQueuesProvider));
+  }
+
+  /// Removes the queue at [index], switching paused to a neighbor or clearing playback if empty.
+  Future<void> closeQueue(int index) async {
+    final result = _ref
+        .read(playbackQueuesProvider.notifier)
+        .removeQueue(index);
+    if (!result.removedActive) {
+      await _store.saveQueues(result.state);
+      return;
+    }
+
+    final nextQueue = result.state.activeQueue;
+    if (nextQueue != null) {
+      await _loadQueueIntoPlayer(nextQueue, autoPlay: false);
+      await _store.saveQueues(result.state);
+    } else {
+      _ref.read(currentAlbumProvider.notifier).clearAlbum();
+      await _service.clearPlayback();
+      await _store.saveQueues(result.state);
+    }
   }
 
   Future<void> play() => _service.play();

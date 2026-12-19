@@ -200,6 +200,27 @@ class AudioPlayerService {
   Future<void> pause() => _invoke('pause');
   Future<void> stop() => _invoke('stop');
 
+  /// Stops native playback and resets all cached queue and playback state.
+  Future<void> clearPlayback() async {
+    await stop();
+    _currentAlbum = null;
+    _currentPlaylist = [];
+    _currentIndex = null;
+    _lastPosition = Duration.zero;
+    _lastLoopMode = LoopMode.off;
+    _lastShuffleModeEnabled = false;
+    _lastPlayerState = const PlayerState(
+      playing: false,
+      processingState: ProcessingState.idle,
+    );
+    _currentIndexController.add(null);
+    _positionController.add(Duration.zero);
+    _durationController.add(null);
+    _loopModeController.add(LoopMode.off);
+    _shuffleModeController.add(false);
+    _playerStateController.add(_lastPlayerState);
+  }
+
   Future<void> seek(Duration position, {int? index}) =>
       _invoke('seek', {'positionMs': position.inMilliseconds, 'index': ?index});
 

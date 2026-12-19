@@ -257,6 +257,8 @@ class MainActivity : FlutterActivity() {
                 controller.prepare()
                 if (autoPlay) {
                     controller.play()
+                } else {
+                    controller.pause()
                 }
                 emitPlayerState()
                 result.success(null)

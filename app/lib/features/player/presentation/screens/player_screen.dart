@@ -9,6 +9,7 @@ import 'package:hoardlib/features/library/presentation/screens/album_detail_scre
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
 import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/widgets/lyrics_view.dart';
+import 'package:hoardlib/features/player/presentation/widgets/queues_sheet.dart';
 import 'package:hoardlib/features/player/presentation/widgets/share_story_sheet.dart';
 import 'package:hoardlib/features/player/providers/audio_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
@@ -186,6 +187,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final apiClient = ref.watch(apiClientProvider);
     final audioPlayerService = ref.watch(audioPlayerServiceProvider);
     final currentAlbum = ref.watch(currentAlbumProvider);
+    final queueState = ref.watch(playbackQueuesProvider);
     final playerStateAsync = ref.watch(playerStateStreamProvider);
     final positionAsync = ref.watch(playerPositionStreamProvider);
     final durationAsync = ref.watch(playerDurationStreamProvider);
@@ -221,6 +223,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         currentAlbum != null && currentAlbum.coverUrl.isNotEmpty
         ? apiClient.resolveUrl(currentAlbum.coverUrl)
         : null;
+    final showQueuesButton =
+        queueState.queues.isNotEmpty || currentAlbum != null;
 
     return PopScope(
       canPop: !_isQueueOpen,
@@ -233,28 +237,64 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         children: [
           Scaffold(
             appBar: AppBar(
-              leading: IconButton(
-                icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
-                onPressed: widget.onClose ?? () => Navigator.pop(context),
+              leadingWidth: showQueuesButton ? 96.0 : kToolbarHeight,
+              leading: Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: kToolbarHeight,
+                  child: IconButton(
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 30,
+                    ),
+                    onPressed: widget.onClose ?? () => Navigator.pop(context),
+                  ),
+                ),
               ),
               actions: [
-                if (currentTrack != null && currentAlbum != null)
+                if (showQueuesButton) ...[
                   SizedBox(
-                    width: kToolbarHeight,
+                    width: 48,
                     child: IconButton(
-                      icon: const Icon(Icons.share_rounded),
-                      tooltip: 'Share song',
+                      tooltip: 'Queues',
+                      icon: Badge.count(
+                        count: queueState.length,
+                        isLabelVisible: queueState.queues.isNotEmpty,
+                        child: const Icon(Icons.layers_rounded),
+                      ),
                       onPressed: () {
-                        showShareStorySheet(
-                          context: context,
-                          track: currentTrack,
-                          album: currentAlbum,
-                          resolvedCoverUrl: resolvedCoverUrl,
+                        showQueuesSheet(
+                          context,
+                          onAllQueuesClosed: () {
+                            if (!mounted) return;
+                            if (widget.onClose != null) {
+                              widget.onClose!();
+                            } else if (Navigator.of(context).canPop()) {
+                              Navigator.of(context).pop();
+                            }
+                          },
                         );
                       },
                     ),
-                  )
-                else
+                  ),
+                  SizedBox(
+                    width: 48,
+                    child: (currentTrack != null && currentAlbum != null)
+                        ? IconButton(
+                            icon: const Icon(Icons.share_rounded),
+                            tooltip: 'Share song',
+                            onPressed: () {
+                              showShareStorySheet(
+                                context: context,
+                                track: currentTrack,
+                                album: currentAlbum,
+                                resolvedCoverUrl: resolvedCoverUrl,
+                              );
+                            },
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ] else
                   const SizedBox(width: kToolbarHeight),
               ],
               title: InkWell(

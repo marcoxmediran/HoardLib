@@ -5,6 +5,8 @@ import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/track.dart';
 import 'package:hoardlib/features/player/models/lyrics_data.dart';
+import 'package:hoardlib/features/player/models/playback_queue_state.dart';
+import 'package:hoardlib/features/player/models/playback_snapshot.dart';
 import 'package:hoardlib/features/player/models/player_models.dart';
 import 'package:hoardlib/features/player/presentation/screens/player_screen.dart';
 import 'package:hoardlib/features/player/presentation/widgets/share_story_sheet.dart';
@@ -539,6 +541,63 @@ void main() {
       await tester.pump();
 
       expect(openedAlbum, isNull);
+    },
+  );
+
+  testWidgets(
+    'PlayerScreen AppBar shows Queues button with badge count and opens sheet',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWith(
+              (ref) => CurrentAlbumNotifier()..setAlbum(testAlbum),
+            ),
+            playbackQueuesProvider.overrideWith(
+              (ref) => PlaybackQueuesNotifier()
+                ..setQueuesState(
+                  const PlaybackQueueState(
+                    queues: [
+                      PlaybackSnapshot(
+                        album: testAlbum,
+                        trackIndex: 0,
+                        positionMs: 12000,
+                      ),
+                    ],
+                    activeIndex: 0,
+                  ),
+                ),
+            ),
+            currentTrackLyricsProvider.overrideWith((ref) async => null),
+          ],
+          child: const MaterialApp(home: PlayerScreen()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final queuesButton = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byIcon(Icons.layers_rounded),
+      );
+      expect(queuesButton, findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('1')),
+        findsOneWidget,
+      );
+
+      await tester.tap(queuesButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Queues'), findsOneWidget);
+      expect(find.text('1 open'), findsOneWidget);
     },
   );
 }

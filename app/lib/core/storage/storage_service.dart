@@ -28,4 +28,7 @@ class StorageService(final SharedPreferences _prefs) {
 
   /// Persists a boolean [value] under [key].
   Future<bool> setBool(String key, bool value) => _prefs.setBool(key, value);
+
+  /// Removes the entry stored under [key].
+  Future<bool> remove(String key) => _prefs.remove(key);
 }
