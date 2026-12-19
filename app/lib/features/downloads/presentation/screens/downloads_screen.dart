@@ -8,8 +8,11 @@ import 'package:hoardlib/features/downloads/presentation/widgets/delete_offline_
 import 'package:hoardlib/features/downloads/providers/downloads_providers.dart';
 import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/album_sort.dart';
+import 'package:hoardlib/features/library/presentation/screens/album_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_sort_button.dart';
+import 'package:hoardlib/features/library/presentation/widgets/random_album_sheet.dart';
+import 'package:hoardlib/features/library/providers/library_providers.dart';
 
 /// Displays offline-downloaded albums and active downloads.
 class DownloadsScreen extends ConsumerStatefulWidget {
@@ -55,8 +58,27 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final theme = Theme.of(context);
     final downloadedAlbums = ref.watch(downloadedAlbumsProvider);
     final activeDownloads = ref.watch(activeDownloadsProvider);
+    final pendingChanges = ref.watch(pendingListenedChangesProvider);
 
-    final filteredAlbums = _filterAndSort(downloadedAlbums);
+    final effectiveDownloaded = applyPendingListenedToAlbums(
+      downloadedAlbums,
+      pendingChanges,
+    );
+    final unlistenedOffline = effectiveDownloaded
+        .where((a) => !a.listened)
+        .toList();
+    final hasUnlistenedOffline = unlistenedOffline.isNotEmpty;
+    final randomPool = hasUnlistenedOffline
+        ? unlistenedOffline
+        : effectiveDownloaded;
+    final randomBadgeLabel = hasUnlistenedOffline
+        ? '${unlistenedOffline.length} unlistened'
+        : '${effectiveDownloaded.length} offline';
+    final randomTooltip = hasUnlistenedOffline
+        ? 'Random unlistened album'
+        : 'Random offline album';
+
+    final filteredAlbums = _filterAndSort(effectiveDownloaded);
 
     final activeList = activeDownloads.values
         .where(
@@ -93,6 +115,26 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                   setState(() => _searchQuery = '');
                 },
                 trailing: [
+                  IconButton.filledTonal(
+                    icon: const Icon(Icons.casino_rounded),
+                    tooltip: randomTooltip,
+                    onPressed: () => RandomAlbumSheet.show(
+                      context,
+                      unlistenedAlbums: randomPool,
+                      badgeLabel: randomBadgeLabel,
+                      onOpenAlbum: (album) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => AlbumDetailScreen(
+                              albumId: album.id,
+                              initialAlbum: album,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                   AlbumSortMenuButton(
                     sortBy: _sortBy,
                     tooltip: 'Sort offline music',

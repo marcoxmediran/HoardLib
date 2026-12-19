@@ -109,4 +109,116 @@ void main() {
       expect(find.text('A Offline'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'DownloadsScreen random button prefers unlistened offline albums and falls back to all offline',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      const mixedOffline = [
+        Album(
+          id: 1,
+          title: 'Done Offline',
+          listened: true,
+          hasCover: false,
+          coverUrl: '',
+          downloadUrl: '',
+          artistName: 'Artist',
+          artistId: 1,
+          isDownloaded: true,
+        ),
+        Album(
+          id: 2,
+          title: 'Unheard Offline',
+          listened: false,
+          hasCover: false,
+          coverUrl: '',
+          downloadUrl: '',
+          artistName: 'Artist',
+          artistId: 1,
+          isDownloaded: true,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('mixed_offline'),
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            downloadedAlbumsProvider.overrideWith(
+              (ref) => _FakeDownloadedAlbumsNotifier(
+                mixedOffline,
+                ref.watch(downloadServiceProvider),
+                ref,
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: Scaffold(body: DownloadsScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.casino_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Surprise Me'), findsOneWidget);
+      expect(find.text('1 unlistened'), findsOneWidget);
+      expect(find.text('Unheard Offline'), findsWidgets);
+
+      // Dismiss bottom sheet before rebuilding with all-listened offline albums.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      const allListenedOffline = [
+        Album(
+          id: 1,
+          title: 'Done Offline A',
+          listened: true,
+          hasCover: false,
+          coverUrl: '',
+          downloadUrl: '',
+          artistName: 'Artist',
+          artistId: 1,
+          isDownloaded: true,
+        ),
+        Album(
+          id: 2,
+          title: 'Done Offline B',
+          listened: true,
+          hasCover: false,
+          coverUrl: '',
+          downloadUrl: '',
+          artistName: 'Artist',
+          artistId: 1,
+          isDownloaded: true,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('all_listened_offline'),
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            downloadedAlbumsProvider.overrideWith(
+              (ref) => _FakeDownloadedAlbumsNotifier(
+                allListenedOffline,
+                ref.watch(downloadServiceProvider),
+                ref,
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: Scaffold(body: DownloadsScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.casino_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Surprise Me'), findsOneWidget);
+      expect(find.text('2 offline'), findsOneWidget);
+    },
+  );
 }

@@ -578,4 +578,87 @@ void main() {
       expect(find.text('Completed Album'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'LibraryScreen shows random unlistened button only when unlistened albums exist and opens sheet',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+
+      const listenedOnly = [
+        Album(
+          id: 1,
+          title: 'Done Album',
+          listened: true,
+          hasCover: false,
+          coverUrl: '',
+          downloadUrl: '',
+          artistName: 'Artist',
+          artistId: 1,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('all_listened'),
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            allAlbumsProvider.overrideWith((ref) async => listenedOnly),
+            artistsProvider.overrideWith((ref) async => const []),
+          ],
+          child: const MaterialApp(home: Scaffold(body: LibraryScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.casino_rounded), findsNothing);
+
+      const mixed = [
+        Album(
+          id: 1,
+          title: 'Done Album',
+          listened: true,
+          hasCover: false,
+          coverUrl: '',
+          downloadUrl: '',
+          artistName: 'Artist',
+          artistId: 1,
+        ),
+        Album(
+          id: 2,
+          title: 'Unheard Gem',
+          listened: false,
+          hasCover: false,
+          coverUrl: '',
+          downloadUrl: '',
+          artistName: 'Artist',
+          artistId: 1,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('has_unlistened'),
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            allAlbumsProvider.overrideWith((ref) async => mixed),
+            artistsProvider.overrideWith((ref) async => const []),
+          ],
+          child: const MaterialApp(home: Scaffold(body: LibraryScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final diceButton = find.byIcon(Icons.casino_rounded);
+      expect(diceButton, findsOneWidget);
+
+      await tester.tap(diceButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Surprise Me'), findsOneWidget);
+      expect(find.text('1 unlistened'), findsOneWidget);
+      expect(find.text('Unheard Gem'), findsWidgets);
+    },
+  );
 }

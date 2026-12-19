@@ -10,10 +10,12 @@ import 'package:hoardlib/features/library/models/album.dart';
 import 'package:hoardlib/features/library/models/album_sort.dart';
 import 'package:hoardlib/features/library/models/artist.dart';
 import 'package:hoardlib/features/library/models/artist_sort.dart';
+import 'package:hoardlib/features/library/presentation/screens/album_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/screens/artist_detail_screen.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_card.dart';
 import 'package:hoardlib/features/library/presentation/widgets/album_sort_button.dart';
 import 'package:hoardlib/features/library/presentation/widgets/artist_sort_button.dart';
+import 'package:hoardlib/features/library/presentation/widgets/random_album_sheet.dart';
 import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 
@@ -134,6 +136,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required int? albumCount,
     required int? artistCount,
     required int? unlistenedCount,
+    required List<Album> unlistenedAlbums,
   }) {
     final isFiltered = _albumFilter != AlbumFilterType.all;
     final filterFg = isFiltered
@@ -181,7 +184,54 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
             const Spacer(),
-            if (_viewType == LibraryViewType.albums)
+            if (_viewType == LibraryViewType.albums) ...[
+              if (unlistenedAlbums.isNotEmpty) ...[
+                Tooltip(
+                  message: 'Random unlistened album',
+                  child: Material(
+                    color: theme.colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.5,
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => RandomAlbumSheet.show(
+                        context,
+                        unlistenedAlbums: unlistenedAlbums,
+                        onOpenAlbum: (album) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => AlbumDetailScreen(
+                                albumId: album.id,
+                                initialAlbum: album,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: theme.colorScheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.casino_rounded,
+                          size: 18,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               PopupMenuButton<AlbumFilterType>(
                 initialValue: _albumFilter,
                 tooltip: 'Filter albums',
@@ -260,6 +310,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ),
               ),
+            ],
           ],
         ),
       ),
@@ -340,10 +391,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       final albums? => _filterAndSortAlbums(albums),
       null => null,
     };
-    final unlistenedCount = switch (effectiveAlbums) {
-      final albums? => albums.where((a) => !a.listened).length,
-      null => null,
+    final unlistenedAlbums = switch (effectiveAlbums) {
+      final albums? => albums.where((a) => !a.listened).toList(),
+      null => const <Album>[],
     };
+    final unlistenedCount = effectiveAlbums == null
+        ? null
+        : unlistenedAlbums.length;
     final filteredArtists = switch (effectiveArtists) {
       final artists? => _filterAndSortArtists(artists),
       null => null,
@@ -426,6 +480,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   albumCount: filteredAlbums?.length,
                   artistCount: filteredArtists?.length,
                   unlistenedCount: unlistenedCount,
+                  unlistenedAlbums: unlistenedAlbums,
                 ),
               ),
               if (_viewType == LibraryViewType.albums)
