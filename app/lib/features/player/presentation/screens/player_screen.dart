@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,11 +51,22 @@ class PlayerScreen extends ConsumerStatefulWidget {
 class _PlayerScreenState extends ConsumerState<PlayerScreen>
     with SingleTickerProviderStateMixin {
   static const double _queueHeightFraction = 0.68;
+  static const double _bottomGestureSafetyBuffer = 12.0;
+  static const double _collapsedOpenDragDeadzone = 28.0;
+  static const double _collapsedOpenMinDistance = 48.0;
+  static const double _collapsedOpenFlingVelocity = -750.0;
+  static const double _collapsedOpenProgressThreshold = 0.45;
 
   late final AnimationController _queueSheetController;
   late final ScrollController _queueScrollController;
   late final ScrollController _lyricsScrollController;
   VelocityTracker? _queueVelocityTracker;
+  double? _collapsedDragDownY;
+  bool _ignoreCollapsedQueueDrag = false;
+  bool _isCollapsedDockDragActive = false;
+  double _collapsedDragCumulativeDy = 0.0;
+  bool _isOpenQueueDragActive = false;
+  bool _queueDragStartedOpen = false;
   bool _isDraggingQueueFromList = false;
   bool _isQueueOpen = false;
   _PlayerSheetTab _activeSheetTab = _PlayerSheetTab.queue;
@@ -121,6 +134,110 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   double get _queueSheetHeight =>
       MediaQuery.sizeOf(context).height * _queueHeightFraction;
 
+  double get _bottomSystemGestureExclusion {
+    final mediaQuery = MediaQuery.of(context);
+    final baseInset = math.max(
+      mediaQuery.systemGestureInsets.bottom,
+      mediaQuery.padding.bottom,
+    );
+    return baseInset > 0 ? baseInset + _bottomGestureSafetyBuffer : 0.0;
+  }
+
+  bool _isInBottomSystemGestureZone(double globalY) {
+    final exclusion = _bottomSystemGestureExclusion;
+    return exclusion > 0 &&
+        globalY >= MediaQuery.sizeOf(context).height - exclusion;
+  }
+
+  void _handleCollapsedDockDragDown(DragDownDetails details) {
+    _collapsedDragDownY = details.globalPosition.dy;
+    _ignoreCollapsedQueueDrag = _isInBottomSystemGestureZone(
+      details.globalPosition.dy,
+    );
+    _isCollapsedDockDragActive = false;
+    _collapsedDragCumulativeDy = 0.0;
+    _queueDragStartedOpen = false;
+  }
+
+  void _handleCollapsedDockDragStart(DragStartDetails details) {
+    final startY = _collapsedDragDownY ?? details.globalPosition.dy;
+    _ignoreCollapsedQueueDrag = _isInBottomSystemGestureZone(startY);
+    _isCollapsedDockDragActive = true;
+    _collapsedDragCumulativeDy = 0.0;
+    _queueDragStartedOpen = false;
+  }
+
+  void _handleCollapsedDockDragUpdate(DragUpdateDetails details) {
+    if (_ignoreCollapsedQueueDrag || !_isCollapsedDockDragActive) return;
+    final height = _queueSheetHeight;
+    if (height <= 0) return;
+
+    _collapsedDragCumulativeDy += details.delta.dy;
+    final upwardDistance = -_collapsedDragCumulativeDy;
+    if (upwardDistance <= _collapsedOpenDragDeadzone) {
+      _queueSheetController.value = 0.0;
+      return;
+    }
+
+    _queueSheetController.value =
+        ((upwardDistance - _collapsedOpenDragDeadzone) / height).clamp(
+          0.0,
+          1.0,
+        );
+  }
+
+  void _handleCollapsedDockDragEnd(DragEndDetails details) {
+    final ignored = _ignoreCollapsedQueueDrag;
+    final wasActive = _isCollapsedDockDragActive;
+    final upwardDistance = -_collapsedDragCumulativeDy;
+    _collapsedDragDownY = null;
+    _ignoreCollapsedQueueDrag = false;
+    _isCollapsedDockDragActive = false;
+    _collapsedDragCumulativeDy = 0.0;
+
+    if (ignored || !wasActive || _queueSheetController.value == 0.0) return;
+
+    final velocity = details.primaryVelocity ?? 0.0;
+    final height = _queueSheetHeight;
+    final normalizedVelocity = height > 0 ? -velocity / height : 0.0;
+
+    if (velocity < _collapsedOpenFlingVelocity &&
+        upwardDistance >= _collapsedOpenMinDistance) {
+      _queueSheetController.fling(velocity: normalizedVelocity.clamp(2.0, 6.0));
+    } else if (_queueSheetController.value >= _collapsedOpenProgressThreshold) {
+      _expandQueue();
+    } else {
+      _collapseQueue();
+    }
+  }
+
+  void _handleCollapsedDockDragCancel() {
+    final wasActive = _isCollapsedDockDragActive;
+    _collapsedDragDownY = null;
+    _ignoreCollapsedQueueDrag = false;
+    _isCollapsedDockDragActive = false;
+    _collapsedDragCumulativeDy = 0.0;
+
+    if (wasActive && _queueSheetController.value != 0.0) {
+      _queueSheetController.value = 0.0;
+    }
+  }
+
+  void _handleOpenQueueDragStart(DragStartDetails details) {
+    _isOpenQueueDragActive = true;
+    _queueDragStartedOpen = _queueSheetController.value >= 0.5;
+  }
+
+  void _handleQueueDragCancel() {
+    if (!_isOpenQueueDragActive) return;
+    _isOpenQueueDragActive = false;
+    if (_queueDragStartedOpen) {
+      _expandQueue();
+    } else {
+      _queueSheetController.value = 0.0;
+    }
+  }
+
   void _handleQueueDragUpdate(DragUpdateDetails details) {
     final height = _queueSheetHeight;
     if (height <= 0) return;
@@ -132,6 +249,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   void _handleQueueDragEnd(DragEndDetails details) {
+    _isOpenQueueDragActive = false;
     final velocity = details.primaryVelocity ?? 0.0;
     final height = _queueSheetHeight;
     final normalizedVelocity = height > 0 ? -velocity / height : 0.0;
@@ -180,15 +298,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   void _handleListPointerUp(PointerEvent event) {
     if (_isDraggingQueueFromList) {
-      final velocityY =
-          _queueVelocityTracker?.getVelocity().pixelsPerSecond.dy ?? 0.0;
-      setState(() => _isDraggingQueueFromList = false);
-      _handleQueueDragEnd(
-        DragEndDetails(
-          velocity: Velocity(pixelsPerSecond: Offset(0, velocityY)),
-          primaryVelocity: velocityY,
-        ),
-      );
+      if (event is PointerCancelEvent) {
+        setState(() => _isDraggingQueueFromList = false);
+        _expandQueue();
+      } else {
+        final velocityY =
+            _queueVelocityTracker?.getVelocity().pixelsPerSecond.dy ?? 0.0;
+        setState(() => _isDraggingQueueFromList = false);
+        _handleQueueDragEnd(
+          DragEndDetails(
+            velocity: Velocity(pixelsPerSecond: Offset(0, velocityY)),
+            primaryVelocity: velocityY,
+          ),
+        );
+      }
     }
     _queueVelocityTracker = null;
   }
@@ -860,87 +983,110 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         ),
                       ),
                     ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onVerticalDragUpdate: _handleQueueDragUpdate,
-                      onVerticalDragEnd: _handleQueueDragEnd,
-                      child: Material(
-                        color:
-                            theme.bottomSheetTheme.backgroundColor ??
-                            theme.colorScheme.surfaceContainerLow,
-                        elevation: 8,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(24),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Container(
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(
-                                color: theme.colorScheme.outlineVariant
-                                    .withValues(alpha: 0.35),
-                              ),
+                    Material(
+                      color:
+                          theme.bottomSheetTheme.backgroundColor ??
+                          theme.colorScheme.surfaceContainerLow,
+                      elevation: 8,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(
+                              color: theme.colorScheme.outlineVariant
+                                  .withValues(alpha: 0.35),
                             ),
                           ),
-                          child: SafeArea(
-                            top: false,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 32,
-                                    height: 4,
-                                    decoration: BoxDecoration(
-                                      color: theme.colorScheme.onSurfaceVariant
-                                          .withValues(alpha: 0.4),
-                                      borderRadius: BorderRadius.circular(2),
+                        ),
+                        child: SafeArea(
+                          top: false,
+                          child: Listener(
+                            onPointerCancel: (_) {
+                              if (_isCollapsedDockDragActive) {
+                                _handleCollapsedDockDragCancel();
+                              }
+                            },
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onVerticalDragDown: _handleCollapsedDockDragDown,
+                              onVerticalDragStart:
+                                  _handleCollapsedDockDragStart,
+                              onVerticalDragUpdate:
+                                  _handleCollapsedDockDragUpdate,
+                              onVerticalDragEnd: _handleCollapsedDockDragEnd,
+                              onVerticalDragCancel:
+                                  _handleCollapsedDockDragCancel,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  10,
+                                  16,
+                                  8,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 32,
+                                      height: 4,
+                                      decoration: BoxDecoration(
+                                        color: theme
+                                            .colorScheme
+                                            .onSurfaceVariant
+                                            .withValues(alpha: 0.4),
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: TextButton.icon(
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: TextButton.icon(
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                            onPressed: () => _openSheet(
+                                              _PlayerSheetTab.queue,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.queue_music_rounded,
+                                            ),
+                                            label: const Text('Up Next'),
                                           ),
-                                          onPressed: () =>
-                                              _openSheet(_PlayerSheetTab.queue),
-                                          icon: const Icon(
-                                            Icons.queue_music_rounded,
-                                          ),
-                                          label: const Text('Up Next'),
                                         ),
-                                      ),
-                                      Expanded(
-                                        child: TextButton.icon(
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: hasLyrics
-                                                ? theme
-                                                      .colorScheme
-                                                      .onSurfaceVariant
-                                                : theme
-                                                      .colorScheme
-                                                      .onSurfaceVariant
-                                                      .withValues(alpha: 0.45),
+                                        Expanded(
+                                          child: TextButton.icon(
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: hasLyrics
+                                                  ? theme
+                                                        .colorScheme
+                                                        .onSurfaceVariant
+                                                  : theme
+                                                        .colorScheme
+                                                        .onSurfaceVariant
+                                                        .withValues(
+                                                          alpha: 0.45,
+                                                        ),
+                                            ),
+                                            onPressed: () => _openSheet(
+                                              _PlayerSheetTab.lyrics,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.lyrics_rounded,
+                                            ),
+                                            label: const Text('Lyrics'),
                                           ),
-                                          onPressed: () => _openSheet(
-                                            _PlayerSheetTab.lyrics,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.lyrics_rounded,
-                                          ),
-                                          label: const Text('Lyrics'),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -969,8 +1115,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     Positioned.fill(
                       child: GestureDetector(
                         onTap: _collapseQueue,
+                        onVerticalDragStart: _handleOpenQueueDragStart,
                         onVerticalDragUpdate: _handleQueueDragUpdate,
                         onVerticalDragEnd: _handleQueueDragEnd,
+                        onVerticalDragCancel: _handleQueueDragCancel,
                         child: ColoredBox(
                           color: Colors.black.withValues(
                             alpha: 0.45 * _queueSheetController.value,
@@ -1033,8 +1181,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           children: [
             GestureDetector(
               behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: _handleOpenQueueDragStart,
               onVerticalDragUpdate: _handleQueueDragUpdate,
               onVerticalDragEnd: _handleQueueDragEnd,
+              onVerticalDragCancel: _handleQueueDragCancel,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -1104,4 +1104,119 @@ void main() {
       expect(tintedGradient.colors.first, isNot(tintedGradient.colors.last));
     },
   );
+
+  testWidgets(
+    'PlayerScreen ignores upward drags starting in the bottom system gesture zone',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
+            ),
+            currentTrackLyricsProvider.overrideWith((ref) async => null),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  systemGestureInsets: const EdgeInsets.only(bottom: 36),
+                ),
+                child: const PlayerScreen(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final sheetSelectorFinder = find.byWidgetPredicate(
+        (widget) => widget is SegmentedButton,
+      );
+      final screenRect = tester.getRect(find.byType(PlayerScreen));
+
+      // Swipe up from inside the navigation bar padding (bottom 24px).
+      await tester.flingFrom(
+        Offset(screenRect.center.dx, screenRect.bottom - 10),
+        const Offset(0, -260),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(sheetSelectorFinder, findsNothing);
+
+      // Swipe up from inside the bottom system gesture inset (bottom 36px + 12px buffer).
+      await tester.flingFrom(
+        Offset(screenRect.center.dx, screenRect.bottom - 30),
+        const Offset(0, -260),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(sheetSelectorFinder, findsNothing);
+
+      // Tapping Up Next still opens the sheet normally.
+      await tester.tap(find.text('Up Next'));
+      await tester.pumpAndSettle();
+      expect(sheetSelectorFinder, findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PlayerScreen requires intentional drag past deadzone and snaps closed on cancel',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storageService = StorageService(prefs);
+      final fakeAudioService = _FakeAudioPlayerService([testTrack]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storageService),
+            audioPlayerServiceProvider.overrideWithValue(fakeAudioService),
+            currentAlbumProvider.overrideWithBuild(
+              (ref, notifier) => testAlbum,
+            ),
+            currentTrackLyricsProvider.overrideWith((ref) async => null),
+          ],
+          child: const MaterialApp(home: PlayerScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final sheetSelectorFinder = find.byWidgetPredicate(
+        (widget) => widget is SegmentedButton,
+      );
+      final queueFinder = find.text('Up Next');
+
+      // Short upward drag does not open the sheet.
+      await tester.drag(queueFinder, const Offset(0, -35));
+      await tester.pumpAndSettle();
+      expect(sheetSelectorFinder, findsNothing);
+
+      // Gentle low-velocity upward flick does not open the sheet.
+      await tester.fling(queueFinder, const Offset(0, -50), 400);
+      await tester.pumpAndSettle();
+      expect(sheetSelectorFinder, findsNothing);
+
+      // OS cancelling an active upward drag immediately snaps the sheet shut.
+      final gesture = await tester.startGesture(tester.getCenter(queueFinder));
+      await gesture.moveBy(const Offset(0, -30));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, -80));
+      await tester.pump();
+      expect(sheetSelectorFinder, findsOneWidget);
+
+      await gesture.cancel();
+      await tester.pump();
+      expect(sheetSelectorFinder, findsNothing);
+    },
+  );
 }
