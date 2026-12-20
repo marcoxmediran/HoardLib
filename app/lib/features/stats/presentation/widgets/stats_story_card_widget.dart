@@ -14,6 +14,7 @@ class StatsStoryCardWidget extends StatelessWidget {
     this.layout = StatsStoryLayout.editorial,
     this.albumImageProviders = const {},
     this.artistImageProviders = const {},
+    this.artistFallbackImageProviders = const {},
   });
 
   /// Logical width matching 1080px when rasterized at 3.0x pixel ratio.
@@ -34,6 +35,7 @@ class StatsStoryCardWidget extends StatelessWidget {
   final StatsStoryLayout layout;
   final Map<int, ImageProvider> albumImageProviders;
   final Map<String, ImageProvider> artistImageProviders;
+  final Map<String, ImageProvider> artistFallbackImageProviders;
 
   @override
   Widget build(BuildContext context) {
@@ -180,6 +182,8 @@ class StatsStoryCardWidget extends StatelessWidget {
           artworkSize: 126,
           circularArtwork: true,
           imageProvider: artistImageProviders[artistKey(topArtists.first)],
+          fallbackImageProvider:
+              artistFallbackImageProviders[artistKey(topArtists.first)],
           fallbackIcon: Icons.person_rounded,
           theme: theme,
           rows: [
@@ -264,6 +268,8 @@ class StatsStoryCardWidget extends StatelessWidget {
                     duration: topArtists[i].totalDuration,
                   ),
                   imageProvider: artistImageProviders[artistKey(topArtists[i])],
+                  fallbackImageProvider:
+                      artistFallbackImageProviders[artistKey(topArtists[i])],
                   circularThumbnail: true,
                   fallbackIcon: Icons.person_rounded,
                 ),
@@ -425,6 +431,10 @@ class StatsStoryCardWidget extends StatelessWidget {
       dimension: thumbSize,
       child: _StoryThumbnailImage(
         imageProvider: item.imageProvider,
+        fallbackImageProvider: item.fallbackImageProvider,
+        alignment: item.circularThumbnail
+            ? const Alignment(0, -0.2)
+            : Alignment.center,
         fallbackIcon: item.fallbackIcon,
         fallbackIconSize: hasSubtitle ? 13 : 11,
         theme: theme,
@@ -620,6 +630,7 @@ class _EditorialSectionBand extends StatelessWidget {
     required this.artworkSize,
     required this.circularArtwork,
     required this.imageProvider,
+    this.fallbackImageProvider,
     required this.fallbackIcon,
     required this.theme,
     required this.rows,
@@ -629,6 +640,7 @@ class _EditorialSectionBand extends StatelessWidget {
   final double artworkSize;
   final bool circularArtwork;
   final ImageProvider? imageProvider;
+  final ImageProvider? fallbackImageProvider;
   final IconData fallbackIcon;
   final StatsStoryTheme theme;
   final List<_EditorialRowData> rows;
@@ -654,6 +666,8 @@ class _EditorialSectionBand extends StatelessWidget {
           ? ClipOval(
               child: _StoryThumbnailImage(
                 imageProvider: imageProvider,
+                fallbackImageProvider: fallbackImageProvider,
+                alignment: const Alignment(0, -0.2),
                 fallbackIcon: fallbackIcon,
                 fallbackIconSize: 38,
                 theme: theme,
@@ -663,6 +677,7 @@ class _EditorialSectionBand extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               child: _StoryThumbnailImage(
                 imageProvider: imageProvider,
+                fallbackImageProvider: fallbackImageProvider,
                 fallbackIcon: fallbackIcon,
                 fallbackIconSize: 38,
                 theme: theme,
@@ -819,21 +834,42 @@ class _DetailedGlassSection extends StatelessWidget {
 class _StoryThumbnailImage extends StatelessWidget {
   const _StoryThumbnailImage({
     required this.imageProvider,
+    this.fallbackImageProvider,
+    this.alignment = Alignment.center,
     required this.fallbackIcon,
     required this.fallbackIconSize,
     required this.theme,
   });
 
   final ImageProvider? imageProvider;
+  final ImageProvider? fallbackImageProvider;
+  final AlignmentGeometry alignment;
   final IconData fallbackIcon;
   final double fallbackIconSize;
   final StatsStoryTheme theme;
 
   @override
   Widget build(BuildContext context) {
-    if (imageProvider != null) {
+    final primary = imageProvider;
+    final secondary = fallbackImageProvider;
+
+    if (primary != null) {
       return Image(
-        image: imageProvider!,
+        image: primary,
+        fit: BoxFit.cover,
+        alignment: alignment,
+        errorBuilder: (_, _, _) => secondary != null && secondary != primary
+            ? Image(
+                image: secondary,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => _buildFallback(),
+              )
+            : _buildFallback(),
+      );
+    }
+    if (secondary != null) {
+      return Image(
+        image: secondary,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => _buildFallback(),
       );
@@ -876,6 +912,7 @@ class _DetailedRowData {
     this.subtitle,
     required this.metric,
     required this.imageProvider,
+    this.fallbackImageProvider,
     required this.circularThumbnail,
     required this.fallbackIcon,
   });
@@ -885,6 +922,7 @@ class _DetailedRowData {
   final String? subtitle;
   final String metric;
   final ImageProvider? imageProvider;
+  final ImageProvider? fallbackImageProvider;
   final bool circularThumbnail;
   final IconData fallbackIcon;
 }

@@ -12,6 +12,9 @@ class ArtistProfileImage extends ConsumerWidget {
     super.key,
     required this.artistName,
     this.fallbackAlbum,
+    this.fallbackLocalCoverPath,
+    this.fallbackHasCover = false,
+    this.fallbackCoverUrl = '',
     this.fallbackIconSize = 48,
     this.alignment = const Alignment(0, -0.25),
     this.showLoadingSpinner = false,
@@ -19,6 +22,9 @@ class ArtistProfileImage extends ConsumerWidget {
 
   final String artistName;
   final Album? fallbackAlbum;
+  final String? fallbackLocalCoverPath;
+  final bool fallbackHasCover;
+  final String fallbackCoverUrl;
   final double fallbackIconSize;
   final Alignment alignment;
   final bool showLoadingSpinner;
@@ -44,13 +50,17 @@ class ArtistProfileImage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final apiClient = ref.watch(apiClientProvider);
     final album = fallbackAlbum;
-    final resolvedCoverUrl = album != null && album.coverUrl.isNotEmpty
-        ? apiClient.resolveUrl(album.coverUrl)
+    final effectiveLocalCoverPath =
+        album?.localCoverPath ?? fallbackLocalCoverPath;
+    final effectiveHasCover = album?.hasCover ?? fallbackHasCover;
+    final rawCoverUrl = album != null ? album.coverUrl : fallbackCoverUrl;
+    final resolvedCoverUrl = rawCoverUrl.isNotEmpty
+        ? apiClient.resolveUrl(rawCoverUrl)
         : null;
 
     final fallback = AlbumCoverImage(
-      localCoverPath: album?.localCoverPath,
-      hasCover: album?.hasCover ?? false,
+      localCoverPath: effectiveLocalCoverPath,
+      hasCover: effectiveHasCover,
       resolvedCoverUrl: resolvedCoverUrl,
       fallbackIcon: Icons.person_rounded,
       fallbackIconSize: fallbackIconSize,

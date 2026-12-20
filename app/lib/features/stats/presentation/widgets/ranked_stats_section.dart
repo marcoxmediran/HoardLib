@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/utils/formatters.dart';
 import 'package:hoardlib/core/widgets/album_cover_image.dart';
+import 'package:hoardlib/features/library/presentation/widgets/artist_profile_image.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:hoardlib/features/stats/models/stats_time_range.dart';
 
@@ -16,6 +17,7 @@ class RankedStatItem {
     required this.hasCover,
     required this.coverUrl,
     this.localCoverPath,
+    this.artistImageName,
     required this.fallbackIcon,
     this.circularAvatar = false,
     this.onTap,
@@ -29,6 +31,7 @@ class RankedStatItem {
   final bool hasCover;
   final String coverUrl;
   final String? localCoverPath;
+  final String? artistImageName;
   final IconData fallbackIcon;
   final bool circularAvatar;
   final VoidCallback? onTap;
@@ -124,7 +127,9 @@ class _RankedStatsSectionState extends ConsumerState<RankedStatsSection> {
                   item: visibleItems[i],
                   sortBy: widget.sortBy,
                   maxMetric: maxMetric,
-                  resolvedCoverUrl: visibleItems[i].coverUrl.isNotEmpty
+                  resolvedCoverUrl:
+                      visibleItems[i].artistImageName == null &&
+                          visibleItems[i].coverUrl.isNotEmpty
                       ? apiClient.resolveUrl(visibleItems[i].coverUrl)
                       : null,
                 ),
@@ -175,14 +180,24 @@ class _RankedStatRow extends StatelessWidget {
     final cover = SizedBox(
       width: 44,
       height: 44,
-      child: AlbumCoverImage(
-        localCoverPath: item.localCoverPath,
-        hasCover: item.hasCover,
-        resolvedCoverUrl: resolvedCoverUrl,
-        fallbackIcon: item.fallbackIcon,
-        fallbackIconSize: 22,
-        showLoadingSpinner: false,
-      ),
+      child: item.artistImageName != null
+          ? ArtistProfileImage(
+              artistName: item.artistImageName!,
+              fallbackLocalCoverPath: item.localCoverPath,
+              fallbackHasCover: item.hasCover,
+              fallbackCoverUrl: item.coverUrl,
+              fallbackIconSize: 22,
+              alignment: const Alignment(0, -0.2),
+              showLoadingSpinner: false,
+            )
+          : AlbumCoverImage(
+              localCoverPath: item.localCoverPath,
+              hasCover: item.hasCover,
+              resolvedCoverUrl: resolvedCoverUrl,
+              fallbackIcon: item.fallbackIcon,
+              fallbackIconSize: 22,
+              showLoadingSpinner: false,
+            ),
     );
 
     return InkWell(

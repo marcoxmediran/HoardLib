@@ -1,16 +1,20 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardlib/core/storage/storage_service.dart';
 import 'package:hoardlib/core/theme/app_theme.dart';
+import 'package:hoardlib/core/widgets/album_cover_image.dart';
+import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/stats/models/play_event.dart';
 import 'package:hoardlib/features/stats/models/stats_story_theme.dart';
 import 'package:hoardlib/features/stats/presentation/screens/stats_screen.dart';
 import 'package:hoardlib/features/stats/presentation/widgets/share_stats_story_sheet.dart';
 import 'package:hoardlib/features/stats/presentation/widgets/stats_overview_card.dart';
 import 'package:hoardlib/features/stats/presentation/widgets/stats_story_card_widget.dart';
+import 'package:hoardlib/features/stats/presentation/widgets/top_artists_section.dart';
 import 'package:hoardlib/features/stats/providers/stats_providers.dart';
 import 'package:hoardlib/features/stats/services/listening_history_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,6 +57,10 @@ void main() {
         overrides: [
           storageServiceProvider.overrideWithValue(storage),
           listeningHistoryStoreProvider.overrideWithValue(store),
+          artistImageUrlProvider('Artist Alpha')
+              .overrideWith((ref) async => null),
+          artistImageUrlProvider('Artist Beta')
+              .overrideWith((ref) async => null),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme(),
@@ -121,6 +129,10 @@ void main() {
         overrides: [
           storageServiceProvider.overrideWithValue(storage),
           listeningHistoryStoreProvider.overrideWithValue(store),
+          artistImageUrlProvider('Artist Alpha')
+              .overrideWith((ref) async => null),
+          artistImageUrlProvider('Artist Beta')
+              .overrideWith((ref) async => null),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme(),
@@ -180,4 +192,126 @@ void main() {
     expect(cardWidget.theme.id, 'midnight');
     expect(cardWidget.layout, StatsStoryLayout.detailed);
   });
+
+  testWidgets(
+    'displays resolved Deezer artist images in overview, top artists, and story sheet with fallback',
+    (WidgetTester tester) async {
+      final storage = await createStorage();
+      final now = DateTime.now();
+      const artistAlphaImageUrl = 'https://cdn.example.com/artist-alpha.jpg';
+      final store = _InMemoryHistoryStore([
+        PlayEvent(
+          playedAtMs: now
+              .subtract(const Duration(days: 1))
+              .toUtc()
+              .millisecondsSinceEpoch,
+          trackId: 1,
+          trackTitle: 'Alpha Song',
+          albumId: 10,
+          albumTitle: 'Alpha Album',
+          artistId: 100,
+          artistName: 'Artist Alpha',
+          listenedMs: 60000,
+        ),
+        PlayEvent(
+          playedAtMs: now
+              .subtract(const Duration(days: 2))
+              .toUtc()
+              .millisecondsSinceEpoch,
+          trackId: 1,
+          trackTitle: 'Alpha Song',
+          albumId: 10,
+          albumTitle: 'Alpha Album',
+          artistId: 100,
+          artistName: 'Artist Alpha',
+          listenedMs: 60000,
+        ),
+        PlayEvent(
+          playedAtMs: now
+              .subtract(const Duration(days: 3))
+              .toUtc()
+              .millisecondsSinceEpoch,
+          trackId: 2,
+          trackTitle: 'Beta Song',
+          albumId: 20,
+          albumTitle: 'Beta Album',
+          artistId: 200,
+          artistName: 'Artist Beta',
+          listenedMs: 60000,
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storageServiceProvider.overrideWithValue(storage),
+            listeningHistoryStoreProvider.overrideWithValue(store),
+            artistImageUrlProvider('Artist Alpha')
+                .overrideWith((ref) async => artistAlphaImageUrl),
+            artistImageUrlProvider('Artist Beta')
+                .overrideWith((ref) async => null),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme(),
+            home: const StatsScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final overviewImages = tester.widgetList<CachedNetworkImage>(
+        find.descendant(
+          of: find.byType(StatsOverviewCard),
+          matching: find.byType(CachedNetworkImage),
+        ),
+      );
+      expect(overviewImages, hasLength(1));
+      expect(overviewImages.single.imageUrl, artistAlphaImageUrl);
+
+      final topArtistsImages = tester.widgetList<CachedNetworkImage>(
+        find.descendant(
+          of: find.byType(TopArtistsSection),
+          matching: find.byType(CachedNetworkImage),
+        ),
+      );
+      expect(topArtistsImages, hasLength(1));
+      expect(topArtistsImages.single.imageUrl, artistAlphaImageUrl);
+
+      final topArtistRows = find.descendant(
+        of: find.byType(TopArtistsSection),
+        matching: find.byType(InkWell),
+      );
+      expect(topArtistRows, findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: topArtistRows.at(1),
+          matching: find.byType(CachedNetworkImage),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: topArtistRows.at(1),
+          matching: find.byType(AlbumCoverImage),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Share Recap'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      final cardWidget = tester.widget<StatsStoryCardWidget>(
+        find.byType(StatsStoryCardWidget),
+      );
+      final alphaProvider = cardWidget.artistImageProviders['id:100'];
+      expect(alphaProvider, isA<CachedNetworkImageProvider>());
+      expect(
+        (alphaProvider! as CachedNetworkImageProvider).url,
+        artistAlphaImageUrl,
+      );
+      expect(cardWidget.artistImageProviders['id:200'], isNull);
+    },
+  );
 }

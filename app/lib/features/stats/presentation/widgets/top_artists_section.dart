@@ -33,6 +33,7 @@ class TopArtistsSection extends StatelessWidget {
             hasCover: artists[i].topAlbumHasCover,
             coverUrl: artists[i].topAlbumCoverUrl,
             localCoverPath: artists[i].topAlbumLocalCoverPath,
+            artistImageName: artists[i].name,
             fallbackIcon: Icons.person_rounded,
             circularAvatar: true,
             onTap: artists[i].artistId > 0

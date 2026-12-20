@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/utils/formatters.dart';
-import 'package:hoardlib/core/widgets/album_cover_image.dart';
-import 'package:hoardlib/features/settings/providers/settings_providers.dart';
+import 'package:hoardlib/features/library/presentation/widgets/artist_profile_image.dart';
 import 'package:hoardlib/features/stats/models/listening_stats.dart';
 
 /// Hero Recap summary card showing total listening time, plays, and #1 artist.
-class StatsOverviewCard extends ConsumerWidget {
+class StatsOverviewCard extends StatelessWidget {
   const StatsOverviewCard({
     super.key,
     required this.stats,
@@ -19,9 +17,8 @@ class StatsOverviewCard extends ConsumerWidget {
   final VoidCallback? onShareTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final apiClient = ref.watch(apiClientProvider);
     final topArtist = stats.topArtists.firstOrNull;
     final playLabel = stats.totalPlays == 1 ? 'play' : 'plays';
 
@@ -148,17 +145,14 @@ class StatsOverviewCard extends ConsumerWidget {
                         child: SizedBox(
                           width: 40,
                           height: 40,
-                          child: AlbumCoverImage(
-                            localCoverPath: topArtist.topAlbumLocalCoverPath,
-                            hasCover: topArtist.topAlbumHasCover,
-                            resolvedCoverUrl:
-                                topArtist.topAlbumCoverUrl.isNotEmpty
-                                ? apiClient.resolveUrl(
-                                    topArtist.topAlbumCoverUrl,
-                                  )
-                                : null,
-                            fallbackIcon: Icons.person_rounded,
+                          child: ArtistProfileImage(
+                            artistName: topArtist.name,
+                            fallbackLocalCoverPath:
+                                topArtist.topAlbumLocalCoverPath,
+                            fallbackHasCover: topArtist.topAlbumHasCover,
+                            fallbackCoverUrl: topArtist.topAlbumCoverUrl,
                             fallbackIconSize: 22,
+                            alignment: const Alignment(0, -0.2),
                             showLoadingSpinner: false,
                           ),
                         ),

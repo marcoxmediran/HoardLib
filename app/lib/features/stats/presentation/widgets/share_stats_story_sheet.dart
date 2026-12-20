@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/core/network/api_client.dart';
 import 'package:hoardlib/core/story/story_palette.dart';
 import 'package:hoardlib/core/story/story_providers.dart';
+import 'package:hoardlib/features/library/providers/library_providers.dart';
 import 'package:hoardlib/features/settings/providers/settings_providers.dart';
 import 'package:hoardlib/features/stats/models/listening_stats.dart';
 import 'package:hoardlib/features/stats/models/stats_story_theme.dart';
@@ -48,14 +49,16 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
   StatsStoryTheme? _artworkTheme;
   bool _isSharing = false;
   late final Map<int, ImageProvider> _albumImageProviders;
-  late final Map<String, ImageProvider> _artistImageProviders;
+  late final Map<String, ImageProvider> _artistFallbackImageProviders;
 
   @override
   void initState() {
     super.initState();
     final apiClient = ref.read(apiClientProvider);
     _albumImageProviders = _buildAlbumImageProviders(apiClient);
-    _artistImageProviders = _buildArtistImageProviders(apiClient);
+    _artistFallbackImageProviders = _buildArtistFallbackImageProviders(
+      apiClient,
+    );
     unawaited(_extractArtworkTheme());
   }
 
@@ -114,7 +117,9 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
     return providers;
   }
 
-  Map<String, ImageProvider> _buildArtistImageProviders(ApiClient apiClient) {
+  Map<String, ImageProvider> _buildArtistFallbackImageProviders(
+    ApiClient apiClient,
+  ) {
     final providers = <String, ImageProvider>{};
 
     for (final artist in widget.stats.topArtists.take(5)) {
@@ -186,6 +191,19 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
       ?_artworkTheme,
       ...StatsStoryTheme.presets,
     ];
+    final artistImageService = ref.watch(artistImageServiceProvider);
+    final artistImageProviders = <String, ImageProvider>{
+      ..._artistFallbackImageProviders,
+    };
+    for (final artist in widget.stats.topArtists.take(5)) {
+      final cachedUrl = artistImageService.getCachedUrl(artist.name);
+      final resolvedUrl =
+          ref.watch(artistImageUrlProvider(artist.name)).value ?? cachedUrl;
+      if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
+        artistImageProviders[StatsStoryCardWidget.artistKey(artist)] =
+            CachedNetworkImageProvider(resolvedUrl);
+      }
+    }
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -239,7 +257,9 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
                         theme: _selectedTheme,
                         layout: _selectedLayout,
                         albumImageProviders: _albumImageProviders,
-                        artistImageProviders: _artistImageProviders,
+                        artistImageProviders: artistImageProviders,
+                        artistFallbackImageProviders:
+                            _artistFallbackImageProviders,
                       ),
                     ),
                   ),
