@@ -4,13 +4,15 @@ import 'package:hoardlib/core/story/story_palette.dart';
 
 /// Visual layout modes available for the 9:16 Recap story card.
 enum StatsStoryLayout {
+  editorialAlbums,
   editorial,
   detailed;
 
   /// Human-readable label shown in the share sheet layout toggle.
   String get label => switch (this) {
-    StatsStoryLayout.editorial => 'Editorial',
-    StatsStoryLayout.detailed => 'Detailed',
+    StatsStoryLayout.editorialAlbums => 'Style A',
+    StatsStoryLayout.editorial => 'Style B',
+    StatsStoryLayout.detailed => 'Style C',
   };
 }
 

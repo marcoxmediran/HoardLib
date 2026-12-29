@@ -140,6 +140,146 @@ void main() {
     );
 
     testWidgets(
+      'editorialAlbums layout (Style A) renders top 5 artists and top 5 albums without songs and shows 3 cascading artworks per band on light and dark themes',
+      (WidgetTester tester) async {
+        final stats = buildSampleStats(
+          albumCount: 6,
+          artistCount: 6,
+          trackCount: 6,
+        );
+
+        for (final preset in [
+          StatsStoryTheme.presets.first, // Aurora (light)
+          StatsStoryTheme.presets[1], // Midnight (dark)
+        ]) {
+          await tester.pumpWidget(
+            wrapCard(
+              StatsStoryCardWidget(
+                stats: stats,
+                theme: preset,
+                layout: StatsStoryLayout.editorialAlbums,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+
+          // Top 5 Artists (6th excluded).
+          expect(find.text('Top Artists'), findsOneWidget);
+          expect(find.text('Artist Number 1'), findsOneWidget);
+          expect(find.text('Artist Number 5'), findsOneWidget);
+          expect(find.text('Artist Number 6'), findsNothing);
+
+          // Top 5 Albums with album artist subtitles (6th excluded).
+          expect(find.text('Top Albums'), findsOneWidget);
+          expect(
+            find.text('Album Title Number 1 With Long Text'),
+            findsOneWidget,
+          );
+          expect(find.text('Album Artist 5'), findsOneWidget);
+          expect(
+            find.text('Album Title Number 5 With Long Text'),
+            findsOneWidget,
+          );
+          expect(
+            find.text('Album Title Number 6 With Long Text'),
+            findsNothing,
+          );
+
+          // No Top Songs section or track titles.
+          expect(find.text('Top Songs'), findsNothing);
+          expect(find.text('Track Title Number 1'), findsNothing);
+
+          // 3 circular artist artworks and 3 rounded-square album artworks.
+          expect(
+            find.descendant(
+              of: find.byType(StatsStoryCardWidget),
+              matching: find.byType(ClipOval),
+            ),
+            findsNWidgets(3),
+          );
+          expect(
+            find.descendant(
+              of: find.byType(StatsStoryCardWidget),
+              matching: find.byType(ClipRRect),
+            ),
+            findsNWidgets(3),
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'editorialAlbums layout handles partial counts (1 and 2 items) without overflow',
+      (WidgetTester tester) async {
+        final preset = StatsStoryTheme.presets.first;
+
+        for (final counts in [(2, 1), (1, 2)]) {
+          final stats = buildSampleStats(
+            albumCount: counts.$1,
+            artistCount: counts.$2,
+            trackCount: 1,
+          );
+
+          await tester.pumpWidget(
+            wrapCard(
+              StatsStoryCardWidget(
+                stats: stats,
+                theme: preset,
+                layout: StatsStoryLayout.editorialAlbums,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(
+            find.descendant(
+              of: find.byType(StatsStoryCardWidget),
+              matching: find.byType(ClipRRect),
+            ),
+            findsNWidgets(counts.$1),
+          );
+          expect(
+            find.descendant(
+              of: find.byType(StatsStoryCardWidget),
+              matching: find.byType(ClipOval),
+            ),
+            findsNWidgets(counts.$2),
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'editorialAlbums layout formats artist metrics as listening duration when sorted by Time',
+      (WidgetTester tester) async {
+        final stats = buildSampleStats(
+          sortBy: StatsSortBy.duration,
+          albumCount: 1,
+          artistCount: 1,
+          trackCount: 1,
+        );
+
+        await tester.pumpWidget(
+          wrapCard(
+            StatsStoryCardWidget(
+              stats: stats,
+              theme: StatsStoryTheme.presets.first,
+              layout: StatsStoryLayout.editorialAlbums,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        // Artist 1: (65 - 8) * 180000ms = 171m = 2h 51m
+        expect(find.text('2h 51m'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'detailed layout renders 3 albums, 5 artists, 5 songs, and totals on dark theme at 360x640 without overflow',
       (WidgetTester tester) async {
         final stats = buildSampleStats();
@@ -209,7 +349,10 @@ void main() {
         expect(find.text('All Time'), findsOneWidget);
         expect(find.text('45 seconds  •  1 play'), findsOneWidget);
         expect(find.text('Artist Number 1'), findsOneWidget);
-        expect(find.text('Track Title Number 1'), findsOneWidget);
+        expect(
+          find.text('Album Title Number 1 With Long Text'),
+          findsOneWidget,
+        );
       },
     );
 

@@ -192,14 +192,28 @@ void main() {
     expect(find.byType(ShareStatsStorySheet), findsOneWidget);
     expect(find.byType(StatsStoryCardWidget), findsOneWidget);
 
+    var cardWidget = tester.widget<StatsStoryCardWidget>(
+      find.byType(StatsStoryCardWidget),
+    );
+    expect(cardWidget.layout, StatsStoryLayout.editorialAlbums);
+
     // Selecting another theme swatch and layout updates the rendered card.
     await tester.tap(find.byTooltip('Midnight'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Detailed'));
+    await tester.tap(find.text('Style B'));
     await tester.pumpAndSettle();
 
-    final cardWidget = tester.widget<StatsStoryCardWidget>(
+    cardWidget = tester.widget<StatsStoryCardWidget>(
+      find.byType(StatsStoryCardWidget),
+    );
+    expect(cardWidget.theme.id, 'midnight');
+    expect(cardWidget.layout, StatsStoryLayout.editorial);
+
+    await tester.tap(find.text('Style C'));
+    await tester.pumpAndSettle();
+
+    cardWidget = tester.widget<StatsStoryCardWidget>(
       find.byType(StatsStoryCardWidget),
     );
     expect(cardWidget.theme.id, 'midnight');

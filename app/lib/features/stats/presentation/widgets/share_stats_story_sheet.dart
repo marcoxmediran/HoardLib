@@ -44,7 +44,7 @@ class ShareStatsStorySheet extends ConsumerStatefulWidget {
 
 class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
   final GlobalKey _cardKey = GlobalKey();
-  StatsStoryLayout _selectedLayout = StatsStoryLayout.editorial;
+  StatsStoryLayout _selectedLayout = StatsStoryLayout.editorialAlbums;
   StatsStoryTheme _selectedTheme = StatsStoryTheme.presets.first;
   StatsStoryTheme? _artworkTheme;
   bool _isSharing = false;
@@ -89,7 +89,7 @@ class _ShareStatsStorySheetState extends ConsumerState<ShareStatsStorySheet> {
   Map<int, ImageProvider> _buildAlbumImageProviders(ApiClient apiClient) {
     final providers = <int, ImageProvider>{};
 
-    for (final album in widget.stats.topAlbums.take(3)) {
+    for (final album in widget.stats.topAlbums.take(5)) {
       final provider = _resolveCoverProvider(
         apiClient: apiClient,
         localCoverPath: album.localCoverPath,

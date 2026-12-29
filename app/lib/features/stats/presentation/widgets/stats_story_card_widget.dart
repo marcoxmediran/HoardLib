@@ -5,13 +5,13 @@ import 'package:hoardlib/features/stats/models/stats_story_theme.dart';
 import 'package:hoardlib/features/stats/models/stats_time_range.dart';
 import 'package:intl/intl.dart';
 
-/// Fixed 9:16 Apple Music Replay–inspired Recap story card supporting Editorial and Detailed layouts.
+/// Fixed 9:16 Apple Music Replay–inspired Recap story card supporting Style A, Style B, and Style C layouts.
 class StatsStoryCardWidget extends StatelessWidget {
   const StatsStoryCardWidget({
     super.key,
     required this.stats,
     required this.theme,
-    this.layout = StatsStoryLayout.editorial,
+    this.layout = StatsStoryLayout.editorialAlbums,
     this.albumImageProviders = const {},
     this.artistImageProviders = const {},
     this.artistFallbackImageProviders = const {},
@@ -51,10 +51,10 @@ class StatsStoryCardWidget extends StatelessWidget {
     final playsSummary = '${numberFormat.format(stats.totalPlays)} $playLabel';
     final heroSummary = '$heroValue $heroUnit  •  $playsSummary';
 
-    final isEditorial = layout == StatsStoryLayout.editorial;
-    final padding = isEditorial
-        ? const EdgeInsets.fromLTRB(20, 20, 20, 14)
-        : const EdgeInsets.fromLTRB(16, 18, 16, 12);
+    final isDetailed = layout == StatsStoryLayout.detailed;
+    final padding = isDetailed
+        ? const EdgeInsets.fromLTRB(16, 18, 16, 12)
+        : const EdgeInsets.fromLTRB(20, 20, 20, 14);
 
     return SizedBox(
       width: logicalWidth,
@@ -74,13 +74,18 @@ class StatsStoryCardWidget extends StatelessWidget {
                 child: Column(
                   children: [
                     _buildTopBar(),
-                    SizedBox(height: isEditorial ? 10 : 8),
+                    SizedBox(height: isDetailed ? 8 : 10),
                     _buildCenteredHero(heroSummary),
-                    SizedBox(height: isEditorial ? 14 : 10),
+                    SizedBox(height: isDetailed ? 10 : 14),
                     Expanded(
-                      child: isEditorial
-                          ? _buildEditorialBody()
-                          : _buildDetailedBody(numberFormat),
+                      child: switch (layout) {
+                        StatsStoryLayout.editorial => _buildEditorialBody(),
+                        StatsStoryLayout.editorialAlbums =>
+                          _buildEditorialAlbumsBody(),
+                        StatsStoryLayout.detailed => _buildDetailedBody(
+                          numberFormat,
+                        ),
+                      },
                     ),
                   ],
                 ),
@@ -223,6 +228,67 @@ class StatsStoryCardWidget extends StatelessWidget {
           imageProvider: albumImageProviders[topAlbums.first.albumId],
           fallbackIcon: Icons.album_rounded,
           theme: theme,
+          rows: [
+            for (var i = 0; i < topAlbums.length; i++)
+              _EditorialRowData(
+                rank: i + 1,
+                title: topAlbums[i].title,
+                subtitle: topAlbums[i].artistName,
+              ),
+          ],
+        ),
+    ];
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: sections,
+    );
+  }
+
+  Widget _buildEditorialAlbumsBody() {
+    final topArtists = stats.topArtists.take(5).toList();
+    final topAlbums = stats.topAlbums.take(5).toList();
+
+    final sections = <Widget>[
+      if (topArtists.isNotEmpty)
+        _EditorialCascadeSectionBand(
+          title: 'Top Artists',
+          circularArtwork: true,
+          fallbackIcon: Icons.person_rounded,
+          theme: theme,
+          artworks: [
+            for (final artist in topArtists.take(3))
+              _CascadeArtworkData(
+                imageProvider: artistImageProviders[artistKey(artist)],
+                fallbackImageProvider:
+                    artistFallbackImageProviders[artistKey(artist)],
+              ),
+          ],
+          rows: [
+            for (var i = 0; i < topArtists.length; i++)
+              _EditorialRowData(
+                rank: i + 1,
+                title: topArtists[i].name,
+                subtitle: _formatMetric(
+                  playCount: topArtists[i].playCount,
+                  duration: topArtists[i].totalDuration,
+                ),
+              ),
+          ],
+        ),
+      if (topAlbums.isNotEmpty)
+        _EditorialCascadeSectionBand(
+          title: 'Top Albums',
+          circularArtwork: false,
+          fallbackIcon: Icons.album_rounded,
+          theme: theme,
+          artworks: [
+            for (final album in topAlbums.take(3))
+              _CascadeArtworkData(
+                imageProvider: albumImageProviders[album.albumId],
+              ),
+          ],
           rows: [
             for (var i = 0; i < topAlbums.length; i++)
               _EditorialRowData(
@@ -692,27 +758,246 @@ class _EditorialSectionBand extends StatelessWidget {
         Positioned(right: -42, child: artworkChild),
         Padding(
           padding: const EdgeInsets.only(right: 100),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                  color: theme.onBackgroundPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              for (var i = 0; i < rows.length; i++) ...[
-                if (i > 0) const SizedBox(height: 5),
-                _buildRow(rows[i]),
-              ],
-            ],
+          child: _EditorialRankedList(
+            title: title,
+            rows: rows,
+            theme: theme,
+            titleSpacing: 6,
+            rowSpacing: 5,
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _EditorialCascadeSectionBand extends StatelessWidget {
+  const _EditorialCascadeSectionBand({
+    required this.title,
+    required this.circularArtwork,
+    required this.fallbackIcon,
+    required this.theme,
+    required this.artworks,
+    required this.rows,
+  });
+
+  final String title;
+  final bool circularArtwork;
+  final IconData fallbackIcon;
+  final StatsStoryTheme theme;
+  final List<_CascadeArtworkData> artworks;
+  final List<_EditorialRowData> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final clusterHeight = artworks.length >= 3
+        ? 176.0
+        : (artworks.length == 2 ? 142.0 : 118.0);
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: clusterHeight),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.centerLeft,
+        children: [
+          Positioned(
+            right: -28,
+            child: _CascadeArtworkStack(
+              artworks: artworks,
+              clusterHeight: clusterHeight,
+              circularArtwork: circularArtwork,
+              fallbackIcon: fallbackIcon,
+              theme: theme,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 112),
+            child: _EditorialRankedList(
+              title: title,
+              rows: rows,
+              theme: theme,
+              titleSpacing: 8,
+              rowSpacing: 6,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CascadeArtworkStack extends StatelessWidget {
+  const _CascadeArtworkStack({
+    required this.artworks,
+    required this.clusterHeight,
+    required this.circularArtwork,
+    required this.fallbackIcon,
+    required this.theme,
+  });
+
+  final List<_CascadeArtworkData> artworks;
+  final double clusterHeight;
+  final bool circularArtwork;
+  final IconData fallbackIcon;
+  final StatsStoryTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = switch (artworks.length) {
+      0 => const <Widget>[],
+      1 => [
+        Positioned(
+          top: 0,
+          right: 0,
+          child: _buildArtworkTile(
+            artwork: artworks[0],
+            size: 118,
+            fallbackIconSize: 38,
+          ),
+        ),
+      ],
+      2 => [
+        Positioned(
+          top: 66,
+          left: 0,
+          child: _buildArtworkTile(
+            artwork: artworks[1],
+            size: 76,
+            fallbackIconSize: 26,
+          ),
+        ),
+        Positioned(
+          top: 0,
+          right: 0,
+          child: _buildArtworkTile(
+            artwork: artworks[0],
+            size: 102,
+            fallbackIconSize: 34,
+          ),
+        ),
+      ],
+      _ => [
+        Positioned(
+          top: 114,
+          right: 6,
+          child: _buildArtworkTile(
+            artwork: artworks[2],
+            size: 62,
+            fallbackIconSize: 22,
+          ),
+        ),
+        Positioned(
+          top: 66,
+          left: 0,
+          child: _buildArtworkTile(
+            artwork: artworks[1],
+            size: 76,
+            fallbackIconSize: 26,
+          ),
+        ),
+        Positioned(
+          top: 0,
+          right: 0,
+          child: _buildArtworkTile(
+            artwork: artworks[0],
+            size: 102,
+            fallbackIconSize: 34,
+          ),
+        ),
+      ],
+    };
+
+    return SizedBox(
+      width: 128,
+      height: clusterHeight,
+      child: Stack(clipBehavior: Clip.none, children: children),
+    );
+  }
+
+  Widget _buildArtworkTile({
+    required _CascadeArtworkData artwork,
+    required double size,
+    required double fallbackIconSize,
+  }) {
+    final isDark = theme.brightness == Brightness.dark;
+    final shadowAlpha = isDark ? 0.42 : 0.16;
+    final borderRadius = circularArtwork
+        ? null
+        : BorderRadius.circular(size * 0.15);
+    final borderColor = theme.backgroundColor.withValues(
+      alpha: isDark ? 0.55 : 0.75,
+    );
+
+    final image = _StoryThumbnailImage(
+      imageProvider: artwork.imageProvider,
+      fallbackImageProvider: artwork.fallbackImageProvider,
+      alignment: circularArtwork ? const Alignment(0, -0.2) : Alignment.center,
+      fallbackIcon: fallbackIcon,
+      fallbackIconSize: fallbackIconSize,
+      theme: theme,
+    );
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: circularArtwork ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: borderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: shadowAlpha),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      foregroundDecoration: BoxDecoration(
+        shape: circularArtwork ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: borderRadius,
+        border: Border.all(color: borderColor, width: 1.5),
+      ),
+      child: circularArtwork
+          ? ClipOval(child: image)
+          : ClipRRect(borderRadius: borderRadius!, child: image),
+    );
+  }
+}
+
+class _EditorialRankedList extends StatelessWidget {
+  const _EditorialRankedList({
+    required this.title,
+    required this.rows,
+    required this.theme,
+    required this.titleSpacing,
+    required this.rowSpacing,
+  });
+
+  final String title;
+  final List<_EditorialRowData> rows;
+  final StatsStoryTheme theme;
+  final double titleSpacing;
+  final double rowSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: theme.onBackgroundPrimary,
+          ),
+        ),
+        SizedBox(height: titleSpacing),
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) SizedBox(height: rowSpacing),
+          _buildRow(rows[i]),
+        ],
       ],
     );
   }
@@ -891,6 +1176,16 @@ class _StoryThumbnailImage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CascadeArtworkData {
+  const _CascadeArtworkData({
+    required this.imageProvider,
+    this.fallbackImageProvider,
+  });
+
+  final ImageProvider? imageProvider;
+  final ImageProvider? fallbackImageProvider;
 }
 
 class _EditorialRowData {
