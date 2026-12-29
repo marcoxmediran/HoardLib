@@ -280,46 +280,79 @@ void main() {
     );
 
     testWidgets(
-      'detailed layout renders 3 albums, 5 artists, 5 songs, and totals on dark theme at 360x640 without overflow',
+      'detailed layout renders 3 albums, 5 artists, 5 songs, and totals on light and dark themes at 360x640 without overflow',
       (WidgetTester tester) async {
         final stats = buildSampleStats();
-        final preset = StatsStoryTheme.presets[1]; // Midnight (dark)
 
+        for (final preset in [
+          StatsStoryTheme.presets.first, // Aurora (light)
+          StatsStoryTheme.presets[1], // Midnight (dark)
+        ]) {
+          await tester.pumpWidget(
+            wrapCard(
+              StatsStoryCardWidget(
+                stats: stats,
+                theme: preset,
+                layout: StatsStoryLayout.detailed,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+
+          expect(find.text('4 albums'), findsOneWidget);
+          expect(find.text('6 artists'), findsOneWidget);
+          expect(find.text('6 songs'), findsOneWidget);
+
+          // Top 3 Albums only (4th excluded).
+          expect(
+            find.text('Album Title Number 1 With Long Text'),
+            findsOneWidget,
+          );
+          expect(find.text('Album Artist 3'), findsOneWidget);
+          expect(
+            find.text('Album Title Number 4 With Long Text'),
+            findsNothing,
+          );
+
+          // Top 5 Artists only (6th excluded).
+          expect(find.text('Artist Number 1'), findsOneWidget);
+          expect(find.text('Artist Number 5'), findsOneWidget);
+          expect(find.text('Artist Number 6'), findsNothing);
+
+          // Top 5 Songs with track artist subtitles (6th excluded).
+          expect(find.text('Track Title Number 1'), findsOneWidget);
+          expect(find.text('Track Artist 5'), findsOneWidget);
+          expect(find.text('Track Title Number 5'), findsOneWidget);
+          expect(find.text('Track Title Number 6'), findsNothing);
+
+          // Rank numbers use uniform muted color instead of accent color.
+          for (final rankText in tester.widgetList<Text>(find.text('1'))) {
+            expect(rankText.style?.color, preset.onBackgroundMuted);
+            expect(rankText.style?.color, isNot(preset.accentColor));
+          }
+          final albumRank = tester.widget<Text>(find.text('1.'));
+          expect(albumRank.style?.color, preset.onBackgroundMuted);
+          expect(albumRank.style?.color, isNot(preset.accentColor));
+        }
+
+        // Partial counts (1 item per section) render cleanly without overflow.
         await tester.pumpWidget(
           wrapCard(
             StatsStoryCardWidget(
-              stats: stats,
-              theme: preset,
+              stats: buildSampleStats(
+                albumCount: 1,
+                artistCount: 1,
+                trackCount: 1,
+              ),
+              theme: StatsStoryTheme.presets.first,
               layout: StatsStoryLayout.detailed,
             ),
           ),
         );
         await tester.pumpAndSettle();
-
         expect(tester.takeException(), isNull);
-
-        expect(find.text('4 albums'), findsOneWidget);
-        expect(find.text('6 artists'), findsOneWidget);
-        expect(find.text('6 songs'), findsOneWidget);
-
-        // Top 3 Albums only (4th excluded).
-        expect(
-          find.text('Album Title Number 1 With Long Text'),
-          findsOneWidget,
-        );
-        expect(find.text('Album Artist 3'), findsOneWidget);
-        expect(find.text('Album Title Number 4 With Long Text'), findsNothing);
-
-        // Top 5 Artists only (6th excluded).
-        expect(find.text('Artist Number 1'), findsOneWidget);
-        expect(find.text('Artist Number 5'), findsOneWidget);
-        expect(find.text('Artist Number 6'), findsNothing);
-
-        // Top 5 Songs with track artist subtitles (6th excluded).
-        expect(find.text('Track Title Number 1'), findsOneWidget);
-        expect(find.text('Track Artist 5'), findsOneWidget);
-        expect(find.text('Track Title Number 5'), findsOneWidget);
-        expect(find.text('Track Title Number 6'), findsNothing);
       },
     );
 

@@ -52,9 +52,6 @@ class StatsStoryCardWidget extends StatelessWidget {
     final heroSummary = '$heroValue $heroUnit  •  $playsSummary';
 
     final isDetailed = layout == StatsStoryLayout.detailed;
-    final padding = isDetailed
-        ? const EdgeInsets.fromLTRB(16, 18, 16, 12)
-        : const EdgeInsets.fromLTRB(20, 20, 20, 14);
 
     return SizedBox(
       width: logicalWidth,
@@ -65,7 +62,7 @@ class StatsStoryCardWidget extends StatelessWidget {
           children: [
             _AtmosphericBackdrop(theme: theme, duration: _animationDuration),
             Padding(
-              padding: padding,
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
               child: DefaultTextStyle.merge(
                 style: TextStyle(
                   decoration: TextDecoration.none,
@@ -74,7 +71,7 @@ class StatsStoryCardWidget extends StatelessWidget {
                 child: Column(
                   children: [
                     _buildTopBar(),
-                    SizedBox(height: isDetailed ? 8 : 10),
+                    const SizedBox(height: 10),
                     _buildCenteredHero(heroSummary),
                     SizedBox(height: isDetailed ? 10 : 14),
                     Expanded(
@@ -312,59 +309,58 @@ class StatsStoryCardWidget extends StatelessWidget {
     final topArtists = stats.topArtists.take(5).toList();
     final topTracks = stats.topTracks.take(5).toList();
 
+    final sections = <Widget>[
+      if (topAlbums.isNotEmpty)
+        _buildDetailedAlbumsSection(topAlbums, numberFormat),
+      if (topArtists.isNotEmpty)
+        _buildDetailedRankedSection(
+          title: 'Top Artists',
+          totalLabel:
+              '${numberFormat.format(stats.uniqueArtists)} ${stats.uniqueArtists == 1 ? 'artist' : 'artists'}',
+          items: [
+            for (var i = 0; i < topArtists.length; i++)
+              _DetailedRowData(
+                rank: i + 1,
+                title: topArtists[i].name,
+                metric: _formatMetric(
+                  playCount: topArtists[i].playCount,
+                  duration: topArtists[i].totalDuration,
+                ),
+                imageProvider: artistImageProviders[artistKey(topArtists[i])],
+                fallbackImageProvider:
+                    artistFallbackImageProviders[artistKey(topArtists[i])],
+                circularThumbnail: true,
+                fallbackIcon: Icons.person_rounded,
+              ),
+          ],
+        ),
+      if (topTracks.isNotEmpty)
+        _buildDetailedRankedSection(
+          title: 'Top Songs',
+          totalLabel:
+              '${numberFormat.format(stats.uniqueTracks)} ${stats.uniqueTracks == 1 ? 'song' : 'songs'}',
+          items: [
+            for (var i = 0; i < topTracks.length; i++)
+              _DetailedRowData(
+                rank: i + 1,
+                title: topTracks[i].title,
+                subtitle: topTracks[i].artistName,
+                metric: _formatMetric(
+                  playCount: topTracks[i].playCount,
+                  duration: topTracks[i].totalDuration,
+                ),
+                imageProvider: albumImageProviders[topTracks[i].albumId],
+                circularThumbnail: false,
+                fallbackIcon: Icons.music_note_rounded,
+              ),
+          ],
+        ),
+    ];
+
     return Column(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (topAlbums.isNotEmpty) ...[
-          _buildDetailedAlbumsSection(topAlbums, numberFormat),
-          const SizedBox(height: 8),
-        ],
-        if (topArtists.isNotEmpty) ...[
-          _buildDetailedRankedSection(
-            title: 'Top Artists',
-            totalLabel:
-                '${numberFormat.format(stats.uniqueArtists)} ${stats.uniqueArtists == 1 ? 'artist' : 'artists'}',
-            items: [
-              for (var i = 0; i < topArtists.length; i++)
-                _DetailedRowData(
-                  rank: i + 1,
-                  title: topArtists[i].name,
-                  metric: _formatMetric(
-                    playCount: topArtists[i].playCount,
-                    duration: topArtists[i].totalDuration,
-                  ),
-                  imageProvider: artistImageProviders[artistKey(topArtists[i])],
-                  fallbackImageProvider:
-                      artistFallbackImageProviders[artistKey(topArtists[i])],
-                  circularThumbnail: true,
-                  fallbackIcon: Icons.person_rounded,
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (topTracks.isNotEmpty)
-          _buildDetailedRankedSection(
-            title: 'Top Songs',
-            totalLabel:
-                '${numberFormat.format(stats.uniqueTracks)} ${stats.uniqueTracks == 1 ? 'song' : 'songs'}',
-            items: [
-              for (var i = 0; i < topTracks.length; i++)
-                _DetailedRowData(
-                  rank: i + 1,
-                  title: topTracks[i].title,
-                  subtitle: topTracks[i].artistName,
-                  metric: _formatMetric(
-                    playCount: topTracks[i].playCount,
-                    duration: topTracks[i].totalDuration,
-                  ),
-                  imageProvider: albumImageProviders[topTracks[i].albumId],
-                  circularThumbnail: false,
-                  fallbackIcon: Icons.music_note_rounded,
-                ),
-            ],
-          ),
-      ],
+      children: sections,
     );
   }
 
@@ -372,16 +368,17 @@ class StatsStoryCardWidget extends StatelessWidget {
     List<AlbumStat> albums,
     NumberFormat numberFormat,
   ) {
-    return _DetailedGlassSection(
+    return _DetailedPosterSection(
       theme: theme,
       title: 'Top Albums',
       totalLabel:
           '${numberFormat.format(stats.uniqueAlbums)} ${stats.uniqueAlbums == 1 ? 'album' : 'albums'}',
+      headerSpacing: 7,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < 3; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
+            if (i > 0) const SizedBox(width: 14),
             Expanded(
               child: i < albums.length
                   ? _buildDetailedAlbumTile(rank: i + 1, album: albums[i])
@@ -398,33 +395,41 @@ class StatsStoryCardWidget extends StatelessWidget {
     required AlbumStat album,
   }) {
     final imageProvider = albumImageProviders[album.albumId];
+    final isDark = theme.brightness == Brightness.dark;
+    final borderRadius = BorderRadius.circular(10);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Center(
+        AspectRatio(
+          aspectRatio: 1,
           child: Container(
-            width: 68,
-            height: 68,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: borderRadius,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(
-                    alpha: theme.brightness == Brightness.dark ? 0.35 : 0.12,
-                  ),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  color: Colors.black.withValues(alpha: isDark ? 0.38 : 0.14),
+                  blurRadius: 12,
+                  offset: const Offset(0, 5),
                 ),
               ],
             ),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: borderRadius,
+              border: Border.all(
+                color: theme.onBackgroundPrimary.withValues(
+                  alpha: isDark ? 0.12 : 0.08,
+                ),
+                width: 0.75,
+              ),
+            ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: borderRadius,
               child: _StoryThumbnailImage(
                 imageProvider: imageProvider,
                 fallbackIcon: Icons.album_rounded,
-                fallbackIconSize: 24,
+                fallbackIconSize: 28,
                 theme: theme,
               ),
             ),
@@ -436,10 +441,10 @@ class StatsStoryCardWidget extends StatelessWidget {
             Text(
               '$rank.',
               style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
                 fontFeatures: const [FontFeature.tabularFigures()],
-                color: rank == 1 ? theme.accentColor : theme.onBackgroundMuted,
+                color: theme.onBackgroundMuted,
               ),
             ),
             const SizedBox(width: 3),
@@ -449,7 +454,7 @@ class StatsStoryCardWidget extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w700,
                   height: 1.15,
                   color: theme.onBackgroundPrimary,
@@ -463,7 +468,7 @@ class StatsStoryCardWidget extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 9,
+            fontSize: 9.5,
             fontWeight: FontWeight.w500,
             height: 1.15,
             color: theme.onBackgroundMuted,
@@ -478,10 +483,11 @@ class StatsStoryCardWidget extends StatelessWidget {
     required String totalLabel,
     required List<_DetailedRowData> items,
   }) {
-    return _DetailedGlassSection(
+    return _DetailedPosterSection(
       theme: theme,
       title: title,
       totalLabel: totalLabel,
+      headerSpacing: 5,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [for (final item in items) _buildDetailedRow(item)],
@@ -491,45 +497,57 @@ class StatsStoryCardWidget extends StatelessWidget {
 
   Widget _buildDetailedRow(_DetailedRowData item) {
     final hasSubtitle = item.subtitle != null && item.subtitle!.isNotEmpty;
-    final thumbSize = hasSubtitle ? 24.0 : 20.0;
+    const thumbSize = 24.0;
+    final isDark = theme.brightness == Brightness.dark;
+    final rimColor = theme.onBackgroundPrimary.withValues(
+      alpha: isDark ? 0.12 : 0.08,
+    );
+    final borderRadius = item.circularThumbnail
+        ? null
+        : BorderRadius.circular(5);
 
-    final thumbnail = SizedBox.square(
-      dimension: thumbSize,
-      child: _StoryThumbnailImage(
-        imageProvider: item.imageProvider,
-        fallbackImageProvider: item.fallbackImageProvider,
-        alignment: item.circularThumbnail
-            ? const Alignment(0, -0.2)
-            : Alignment.center,
-        fallbackIcon: item.fallbackIcon,
-        fallbackIconSize: hasSubtitle ? 13 : 11,
-        theme: theme,
+    final image = _StoryThumbnailImage(
+      imageProvider: item.imageProvider,
+      fallbackImageProvider: item.fallbackImageProvider,
+      alignment: item.circularThumbnail
+          ? const Alignment(0, -0.2)
+          : Alignment.center,
+      fallbackIcon: item.fallbackIcon,
+      fallbackIconSize: 13,
+      theme: theme,
+    );
+
+    final thumbnail = Container(
+      width: thumbSize,
+      height: thumbSize,
+      foregroundDecoration: BoxDecoration(
+        shape: item.circularThumbnail ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: borderRadius,
+        border: Border.all(color: rimColor, width: 0.75),
       ),
+      child: item.circularThumbnail
+          ? ClipOval(child: image)
+          : ClipRRect(borderRadius: borderRadius!, child: image),
     );
 
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: hasSubtitle ? 2.5 : 2),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
           SizedBox(
-            width: 15,
+            width: 16,
             child: Text(
               '${item.rank}',
               style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
                 fontFeatures: const [FontFeature.tabularFigures()],
-                color: item.rank == 1
-                    ? theme.accentColor
-                    : theme.onBackgroundMuted,
+                color: theme.onBackgroundMuted,
               ),
             ),
           ),
-          if (item.circularThumbnail)
-            ClipOval(child: thumbnail)
-          else
-            ClipRRect(borderRadius: BorderRadius.circular(5), child: thumbnail),
-          const SizedBox(width: 8),
+          thumbnail,
+          const SizedBox(width: 9),
           Expanded(
             child: hasSubtitle
                 ? Column(
@@ -541,7 +559,7 @@ class StatsStoryCardWidget extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                           height: 1.12,
                           color: theme.onBackgroundPrimary,
@@ -552,7 +570,7 @@ class StatsStoryCardWidget extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 9,
+                          fontSize: 9.5,
                           fontWeight: FontWeight.w500,
                           height: 1.12,
                           color: theme.onBackgroundMuted,
@@ -565,8 +583,8 @@ class StatsStoryCardWidget extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
                       height: 1.15,
                       color: theme.onBackgroundPrimary,
                     ),
@@ -576,7 +594,7 @@ class StatsStoryCardWidget extends StatelessWidget {
           Text(
             item.metric,
             style: TextStyle(
-              fontSize: 9.5,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
               color: theme.onBackgroundMuted,
@@ -1058,60 +1076,53 @@ class _EditorialRankedList extends StatelessWidget {
   }
 }
 
-class _DetailedGlassSection extends StatelessWidget {
-  const _DetailedGlassSection({
+class _DetailedPosterSection extends StatelessWidget {
+  const _DetailedPosterSection({
     required this.theme,
     required this.title,
     required this.totalLabel,
+    required this.headerSpacing,
     required this.child,
   });
 
   final StatsStoryTheme theme;
   final String title;
   final String totalLabel;
+  final double headerSpacing;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(
-        color: theme.cardSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: theme.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
-                  color: theme.onBackgroundPrimary,
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.25,
+                color: theme.onBackgroundPrimary,
               ),
-              const Spacer(),
-              Text(
-                totalLabel,
-                style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: theme.onBackgroundMuted,
-                ),
+            ),
+            const Spacer(),
+            Text(
+              totalLabel,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: theme.onBackgroundMuted,
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          child,
-        ],
-      ),
+            ),
+          ],
+        ),
+        SizedBox(height: headerSpacing),
+        child,
+      ],
     );
   }
 }
