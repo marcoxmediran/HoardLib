@@ -40,6 +40,9 @@ class _InMemoryHistoryStore extends ListeningHistoryStore {
 }
 
 void main() {
+  // Wednesday, December 16, 2026 (week starts Sunday, December 13, 2026).
+  final fixedNow = DateTime(2026, 12, 16, 15, 0);
+
   Future<StorageService> createStorage() async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -55,11 +58,14 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          statsClockProvider.overrideWithValue(() => fixedNow),
           storageServiceProvider.overrideWithValue(storage),
           listeningHistoryStoreProvider.overrideWithValue(store),
           artistImageUrlProvider('Artist Alpha')
               .overrideWith((ref) async => null),
           artistImageUrlProvider('Artist Beta')
+              .overrideWith((ref) async => null),
+          artistImageUrlProvider('Artist Gamma')
               .overrideWith((ref) async => null),
         ],
         child: MaterialApp(
@@ -79,14 +85,10 @@ void main() {
     WidgetTester tester,
   ) async {
     final storage = await createStorage();
-    final now = DateTime.now();
     final store = _InMemoryHistoryStore([
-      // Two short plays for Artist A (last 7 days)
+      // Two short plays for Artist A (within This Week: Sun Dec 13 – Wed Dec 16)
       PlayEvent(
-        playedAtMs: now
-            .subtract(const Duration(days: 1))
-            .toUtc()
-            .millisecondsSinceEpoch,
+        playedAtMs: DateTime(2026, 12, 15, 10).toUtc().millisecondsSinceEpoch,
         trackId: 1,
         trackTitle: 'Short Hit',
         albumId: 10,
@@ -96,10 +98,7 @@ void main() {
         listenedMs: 60000,
       ),
       PlayEvent(
-        playedAtMs: now
-            .subtract(const Duration(days: 2))
-            .toUtc()
-            .millisecondsSinceEpoch,
+        playedAtMs: DateTime(2026, 12, 14, 14).toUtc().millisecondsSinceEpoch,
         trackId: 1,
         trackTitle: 'Short Hit',
         albumId: 10,
@@ -108,12 +107,9 @@ void main() {
         artistName: 'Artist Alpha',
         listenedMs: 60000,
       ),
-      // One long play for Artist B (20 days ago -> outside Last 7 Days)
+      // One long play for Artist B (Dec 3 -> inside This Month, outside This Week)
       PlayEvent(
-        playedAtMs: now
-            .subtract(const Duration(days: 20))
-            .toUtc()
-            .millisecondsSinceEpoch,
+        playedAtMs: DateTime(2026, 12, 3, 12).toUtc().millisecondsSinceEpoch,
         trackId: 2,
         trackTitle: 'Long Epic',
         albumId: 20,
@@ -122,16 +118,30 @@ void main() {
         artistName: 'Artist Beta',
         listenedMs: 900000,
       ),
+      // One play in October 2026 for Artist Gamma (outside This Month)
+      PlayEvent(
+        playedAtMs: DateTime(2026, 10, 15, 12).toUtc().millisecondsSinceEpoch,
+        trackId: 3,
+        trackTitle: 'October Tune',
+        albumId: 30,
+        albumTitle: 'Autumn LP',
+        artistId: 300,
+        artistName: 'Artist Gamma',
+        listenedMs: 180000,
+      ),
     ]);
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          statsClockProvider.overrideWithValue(() => fixedNow),
           storageServiceProvider.overrideWithValue(storage),
           listeningHistoryStoreProvider.overrideWithValue(store),
           artistImageUrlProvider('Artist Alpha')
               .overrideWith((ref) async => null),
           artistImageUrlProvider('Artist Beta')
+              .overrideWith((ref) async => null),
+          artistImageUrlProvider('Artist Gamma')
               .overrideWith((ref) async => null),
         ],
         child: MaterialApp(
@@ -142,23 +152,26 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Default filter is Last 30 Days: 3 plays total, 17m listened.
+    // Default filter is This Month (December 2026): 3 plays total, 17m listened.
     expect(find.byType(StatsOverviewCard), findsOneWidget);
+    expect(find.text('December 2026'), findsOneWidget);
     expect(find.text('3 plays'), findsOneWidget);
     expect(find.text('17m'), findsOneWidget);
     expect(find.text('Artist Alpha'), findsWidgets);
     expect(find.text('Artist Beta'), findsWidgets);
+    expect(find.text('Artist Gamma'), findsNothing);
 
-    // Filter to Last 7 Days: only Artist Alpha's 2 plays remain.
-    await tester.tap(find.text('Last 7 Days'));
+    // Filter to This Week: only Artist Alpha's 2 plays remain.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'This Week'));
     await tester.pumpAndSettle();
 
+    expect(find.text('This Week'), findsNWidgets(2));
     expect(find.text('2 plays'), findsWidgets);
     expect(find.text('2m'), findsOneWidget);
     expect(find.text('Artist Beta'), findsNothing);
 
-    // Switch back to Last 30 Days and sort by Time -> Artist Beta becomes #1.
-    await tester.tap(find.text('Last 30 Days'));
+    // Switch back to This Month and sort by Time -> Artist Beta becomes #1.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'This Month'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Time'));
@@ -193,18 +206,74 @@ void main() {
     expect(cardWidget.layout, StatsStoryLayout.detailed);
   });
 
+  testWidgets('filters by custom month range via MonthRangePickerSheet', (
+    WidgetTester tester,
+  ) async {
+    final storage = await createStorage();
+    final store = _InMemoryHistoryStore([
+      PlayEvent(
+        playedAtMs: DateTime(2026, 12, 15, 10).toUtc().millisecondsSinceEpoch,
+        trackId: 1,
+        trackTitle: 'Dec Song',
+        albumId: 10,
+        albumTitle: 'Dec Album',
+        artistId: 100,
+        artistName: 'Artist Alpha',
+        listenedMs: 60000,
+      ),
+      PlayEvent(
+        playedAtMs: DateTime(2026, 10, 15, 12).toUtc().millisecondsSinceEpoch,
+        trackId: 3,
+        trackTitle: 'October Tune',
+        albumId: 30,
+        albumTitle: 'Autumn LP',
+        artistId: 300,
+        artistName: 'Artist Gamma',
+        listenedMs: 180000,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          statsClockProvider.overrideWithValue(() => fixedNow),
+          storageServiceProvider.overrideWithValue(storage),
+          listeningHistoryStoreProvider.overrideWithValue(store),
+          artistImageUrlProvider('Artist Alpha')
+              .overrideWith((ref) async => null),
+          artistImageUrlProvider('Artist Gamma')
+              .overrideWith((ref) async => null),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: const StatsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Custom'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Oct'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('October 2026'), findsOneWidget);
+    expect(find.text('Artist Gamma'), findsWidgets);
+    expect(find.text('Artist Alpha'), findsNothing);
+    expect(find.text('3m'), findsOneWidget);
+  });
+
   testWidgets(
     'displays resolved Deezer artist images in overview, top artists, and story sheet with fallback',
     (WidgetTester tester) async {
       final storage = await createStorage();
-      final now = DateTime.now();
       const artistAlphaImageUrl = 'https://cdn.example.com/artist-alpha.jpg';
       final store = _InMemoryHistoryStore([
         PlayEvent(
-          playedAtMs: now
-              .subtract(const Duration(days: 1))
-              .toUtc()
-              .millisecondsSinceEpoch,
+          playedAtMs: DateTime(2026, 12, 15, 10).toUtc().millisecondsSinceEpoch,
           trackId: 1,
           trackTitle: 'Alpha Song',
           albumId: 10,
@@ -214,10 +283,7 @@ void main() {
           listenedMs: 60000,
         ),
         PlayEvent(
-          playedAtMs: now
-              .subtract(const Duration(days: 2))
-              .toUtc()
-              .millisecondsSinceEpoch,
+          playedAtMs: DateTime(2026, 12, 14, 10).toUtc().millisecondsSinceEpoch,
           trackId: 1,
           trackTitle: 'Alpha Song',
           albumId: 10,
@@ -227,10 +293,7 @@ void main() {
           listenedMs: 60000,
         ),
         PlayEvent(
-          playedAtMs: now
-              .subtract(const Duration(days: 3))
-              .toUtc()
-              .millisecondsSinceEpoch,
+          playedAtMs: DateTime(2026, 12, 13, 10).toUtc().millisecondsSinceEpoch,
           trackId: 2,
           trackTitle: 'Beta Song',
           albumId: 20,
@@ -244,6 +307,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            statsClockProvider.overrideWithValue(() => fixedNow),
             storageServiceProvider.overrideWithValue(storage),
             listeningHistoryStoreProvider.overrideWithValue(store),
             artistImageUrlProvider('Artist Alpha')

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hoardlib/features/stats/models/stats_time_range.dart';
+import 'package:hoardlib/features/stats/presentation/widgets/month_range_picker_sheet.dart';
 import 'package:hoardlib/features/stats/providers/stats_providers.dart';
 
 /// Horizontally scrollable preset chips and custom date range picker for stats.
@@ -20,19 +21,22 @@ class StatsTimeRangeBar extends ConsumerWidget {
       return;
     }
 
-    final now = DateTime.now();
-    final initialStart =
-        currentFilter.customStart ?? now.subtract(const Duration(days: 7));
-    final initialEnd = currentFilter.customEnd ?? now;
-    final safeEnd = initialEnd.isAfter(now) ? now : initialEnd;
-    final safeStart = initialStart.isAfter(safeEnd) ? safeEnd : initialStart;
+    final now = ref.read(statsClockProvider)();
+    var firstYear = 2020;
+    final history = ref.read(listeningHistoryProvider).value ?? const [];
+    for (final event in history) {
+      final year = event.playedAt.year;
+      if (year < firstYear) {
+        firstYear = year;
+      }
+    }
 
-    final picked = await showDateRangePicker(
+    final picked = await showMonthRangePickerSheet(
       context: context,
-      firstDate: DateTime(2020),
-      lastDate: now,
-      initialDateRange: DateTimeRange(start: safeStart, end: safeEnd),
-      helpText: 'Select Stats Date Range',
+      initialStart: currentFilter.customStart,
+      initialEnd: currentFilter.customEnd,
+      firstYear: firstYear,
+      now: now,
     );
     if (picked == null) return;
 

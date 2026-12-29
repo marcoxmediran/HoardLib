@@ -15,7 +15,7 @@ void main() {
     int albumCount = 4,
     int artistCount = 6,
     int trackCount = 6,
-    String dateRangeLabel = 'Nov 13 – Dec 13, 2026',
+    String dateRangeLabel = 'December 2026',
   }) {
     final albums = [
       for (var i = 1; i <= albumCount; i++)
@@ -63,7 +63,7 @@ void main() {
     ];
 
     return ListeningStats(
-      filter: const StatsTimeFilter(preset: StatsTimeRangePreset.last30Days),
+      filter: const StatsTimeFilter(preset: StatsTimeRangePreset.thisMonth),
       dateRangeLabel: dateRangeLabel,
       sortBy: sortBy,
       totalPlays: totalPlays,
@@ -108,7 +108,7 @@ void main() {
 
         expect(find.text('Recap'), findsOneWidget);
         expect(find.text('HoardLib'), findsOneWidget);
-        expect(find.text('Nov 13 – Dec 13, 2026'), findsOneWidget);
+        expect(find.text('December 2026'), findsOneWidget);
         expect(find.text('1,250 minutes  •  184 plays'), findsOneWidget);
 
         // Top 3 Artists (4th excluded).

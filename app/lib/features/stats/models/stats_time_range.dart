@@ -2,23 +2,17 @@ import 'package:intl/intl.dart';
 
 /// Preset time windows for filtering listening statistics.
 enum StatsTimeRangePreset {
-  last7Days,
-  last30Days,
-  last3Months,
-  last6Months,
+  thisWeek,
+  thisMonth,
   thisYear,
-  last12Months,
   allTime,
   custom;
 
   /// Human-readable label shown in the filter chip bar.
   String get label => switch (this) {
-    StatsTimeRangePreset.last7Days => 'Last 7 Days',
-    StatsTimeRangePreset.last30Days => 'Last 30 Days',
-    StatsTimeRangePreset.last3Months => '3 Months',
-    StatsTimeRangePreset.last6Months => '6 Months',
+    StatsTimeRangePreset.thisWeek => 'This Week',
+    StatsTimeRangePreset.thisMonth => 'This Month',
     StatsTimeRangePreset.thisYear => 'This Year',
-    StatsTimeRangePreset.last12Months => 'Last Year',
     StatsTimeRangePreset.allTime => 'All Time',
     StatsTimeRangePreset.custom => 'Custom',
   };
@@ -36,28 +30,17 @@ class const StatsTimeFilter({
   /// Computes the inclusive local date boundaries for [now].
   ({DateTime? start, DateTime? end}) resolveBounds(DateTime now) {
     return switch (preset) {
-      StatsTimeRangePreset.last7Days => (
-        start: now.subtract(const Duration(days: 7)),
+      StatsTimeRangePreset.thisWeek => (
+        // Dart uses Sunday = 7, so weekday % 7 gives days since Sunday (0..6).
+        start: DateTime(now.year, now.month, now.day - (now.weekday % 7)),
         end: now,
       ),
-      StatsTimeRangePreset.last30Days => (
-        start: now.subtract(const Duration(days: 30)),
-        end: now,
-      ),
-      StatsTimeRangePreset.last3Months => (
-        start: now.subtract(const Duration(days: 90)),
-        end: now,
-      ),
-      StatsTimeRangePreset.last6Months => (
-        start: now.subtract(const Duration(days: 180)),
+      StatsTimeRangePreset.thisMonth => (
+        start: DateTime(now.year, now.month, 1),
         end: now,
       ),
       StatsTimeRangePreset.thisYear => (
         start: DateTime(now.year, 1, 1),
-        end: now,
-      ),
-      StatsTimeRangePreset.last12Months => (
-        start: now.subtract(const Duration(days: 365)),
         end: now,
       ),
       StatsTimeRangePreset.allTime => (start: null, end: null),
@@ -71,22 +54,33 @@ class const StatsTimeFilter({
     if (s == null && e == null) {
       return (start: null, end: null);
     }
-    final start = s != null ? DateTime(s.year, s.month, s.day) : null;
-    final end = e != null
-        ? DateTime(e.year, e.month, e.day, 23, 59, 59, 999)
+    var startMonth = s != null ? DateTime(s.year, s.month, 1) : null;
+    var endMonth = e != null ? DateTime(e.year, e.month, 1) : null;
+    if (startMonth != null &&
+        endMonth != null &&
+        startMonth.isAfter(endMonth)) {
+      final swap = startMonth;
+      startMonth = endMonth;
+      endMonth = swap;
+    }
+    final end = endMonth != null
+        ? DateTime(endMonth.year, endMonth.month + 1, 0, 23, 59, 59, 999)
         : null;
-    return (start: start, end: end);
+    return (start: startMonth, end: end);
   }
 
   /// Formats a concise human-readable label describing the active date range.
   String formatDateRangeLabel(DateTime now) {
-    if (preset == StatsTimeRangePreset.allTime) {
-      return 'All Time';
-    }
-    if (preset == StatsTimeRangePreset.thisYear) {
-      return '${now.year}';
-    }
+    return switch (preset) {
+      StatsTimeRangePreset.allTime => 'All Time',
+      StatsTimeRangePreset.thisWeek => 'This Week',
+      StatsTimeRangePreset.thisMonth => DateFormat('MMMM yyyy').format(now),
+      StatsTimeRangePreset.thisYear => '${now.year}',
+      StatsTimeRangePreset.custom => _formatCustomRangeLabel(now),
+    };
+  }
 
+  String _formatCustomRangeLabel(DateTime now) {
     final bounds = resolveBounds(now);
     final start = bounds.start;
     final end = bounds.end;
@@ -94,14 +88,18 @@ class const StatsTimeFilter({
       return 'All Time';
     }
 
+    if (start.year == end.year && start.month == end.month) {
+      return DateFormat('MMMM yyyy').format(start);
+    }
+
     if (start.year == end.year) {
-      final startText = DateFormat('MMM d').format(start);
-      final endText = DateFormat('MMM d, yyyy').format(end);
+      final startText = DateFormat('MMM').format(start);
+      final endText = DateFormat('MMM yyyy').format(end);
       return '$startText – $endText';
     }
 
-    final fullFormat = DateFormat('MMM d, yyyy');
-    return '${fullFormat.format(start)} – ${fullFormat.format(end)}';
+    final monthYearFormat = DateFormat('MMM yyyy');
+    return '${monthYearFormat.format(start)} – ${monthYearFormat.format(end)}';
   }
 
   @override

@@ -102,11 +102,14 @@ final listeningHistoryProvider =
       retry: (retryCount, error) => null,
     );
 
+/// Provides the current local clock used to resolve stats date boundaries.
+final statsClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
 /// Manages the selected time-window filter for the Stats screen.
 class StatsTimeFilterNotifier extends Notifier<StatsTimeFilter> {
   @override
   StatsTimeFilter build() =>
-      const StatsTimeFilter(preset: StatsTimeRangePreset.last30Days);
+      const StatsTimeFilter(preset: StatsTimeRangePreset.thisMonth);
 
   /// Updates the active time-window [filter].
   void setFilter(StatsTimeFilter filter) {
@@ -162,12 +165,15 @@ final listeningStatsProvider = Provider<AsyncValue<ListeningStats>>((ref) {
     }
   }
 
+  final now = ref.watch(statsClockProvider)();
+
   return historyAsync.whenData(
     (events) => StatsAggregator.compute(
       events: events,
       filter: filter,
       sortBy: sortBy,
       albumArtistsById: albumArtistsById,
+      now: now,
     ),
   );
 });

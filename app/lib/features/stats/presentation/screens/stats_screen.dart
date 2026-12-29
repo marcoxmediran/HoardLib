@@ -24,6 +24,7 @@ class StatsScreen extends ConsumerWidget {
     final historyAsync = ref.watch(listeningHistoryProvider);
     final filter = ref.watch(statsTimeFilterProvider);
     final sortBy = ref.watch(statsSortByProvider);
+    final now = ref.watch(statsClockProvider)();
     final totalHistoryCount = historyAsync.value?.length ?? 0;
 
     return Scaffold(
@@ -37,7 +38,7 @@ class StatsScreen extends ConsumerWidget {
               children: [
                 Expanded(
                   child: Text(
-                    filter.formatDateRangeLabel(DateTime.now()),
+                    filter.formatDateRangeLabel(now),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
